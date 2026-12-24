@@ -1,0 +1,572 @@
+/* Dead Ice - rules engine. No screen code in here, so it also runs in Node for tests. */
+(function (root) {
+'use strict';
+
+/* ---------- map data ---------- */
+// lat/lon are nudged a little so crowded towns stay readable from the couch.
+var TOWNS = [
+  ['High Level', 58.4, -117.3, 'ruin', 0, 'Last fuel stop before the Territories. Now the last stop, period.'],
+  ['Fort Chipewyan', 58.4, -112.0, 'farm', 0, 'Lake fish and quiet. Nobody up here noticed the end for a month.'],
+  ['Peace River', 56.3, -117.3, 'farm', 0, 'Good soil in a deep valley, and only one bridge still standing.'],
+  ['Fort McMurray', 56.3, -111.5, 'oil', 1, 'The big trucks still run. So do the people who own them.'],
+  ['Grande Prairie', 55.1, -118.9, 'oil', 0, 'Gas wells, grain and a very large steel swan.'],
+  ['Slave Lake', 55.3, -115.0, 'ruin', 0, 'Burned twice before the collapse. Rebuilt three times since.'],
+  ['Athabasca', 54.8, -113.1, 'farm', 0, 'River landing. Everything going north goes past here.'],
+  ['Cold Lake', 54.5, -110.8, 'ruin', 0, 'The jets are gone. The hangars are full of parts.'],
+  ['Whitecourt', 54.1, -116.0, 'oil', 0, 'Sawmills and pump jacks in the deep bush.'],
+  ['Jasper', 53.1, -117.7, 'mount', 0, 'Elk run the townsite now. They are strict.'],
+  ['Edmonton', 53.6, -113.5, 'oil', 1, 'Refinery Row never went dark. Neither did the mall.'],
+  ['Vegreville', 53.5, -111.9, 'farm', 0, 'The giant egg survived. Locals consider this a sign.'],
+  ['Lloydminster', 53.2, -110.5, 'oil', 0, 'Half the town still argues about which province it was in.'],
+  ['Drayton Valley', 53.1, -115.2, 'oil', 0, 'Old wells, still giving if you hit them hard enough.'],
+  ['Camrose', 53.0, -112.7, 'farm', 0, 'Grain elevators full of grain and guarded like banks.'],
+  ['Lacombe', 52.6, -113.9, 'farm', 0, 'Best dirt in the province. Everybody knows it.'],
+  ['Rocky Mtn House', 52.2, -115.4, 'mount', 0, 'A fur trade fort that is a fort again.'],
+  ['Red Deer', 51.9, -113.8, 'ruin', 1, 'Halfway to everywhere, so everyone fights over it.'],
+  ['Stettler', 52.1, -112.3, 'farm', 0, 'The steam train works. No one else has a steam train.'],
+  ['Wainwright', 52.3, -110.7, 'ruin', 0, 'Army training ground. The bunkers were not all empty.'],
+  ['Banff', 51.1, -115.6, 'mount', 0, 'One road in. The hotel makes a decent castle.'],
+  ['Calgary', 50.95, -114.2, 'ruin', 1, 'Glass towers with no glass. Good pickings.'],
+  ['Drumheller', 51.3, -112.6, 'ruin', 0, 'Canyons, hoodoos and an enormous concrete dinosaur.'],
+  ['Oyen', 51.2, -110.7, 'farm', 0, 'Flat enough to watch your enemies come for three days.'],
+  ['Brooks', 50.4, -112.0, 'farm', 0, 'Irrigation still flows. So does the beef.'],
+  ['Medicine Hat', 50.0, -110.6, 'oil', 0, 'All hell for a basement, and the gas lights still burn.'],
+  ['Lethbridge', 49.6, -112.7, 'farm', 1, 'The high bridge stands. The wind has not stopped once.'],
+  ['Crowsnest Pass', 49.7, -114.3, 'mount', 0, 'Coal, rockslides and stubborn people.']
+];
+var OUTLINE = [[60,-120],[60,-110],[49,-110],[49,-114.07],[49.6,-114.75],[50.2,-114.85],[50.65,-115.3],
+  [50.95,-115.75],[51.45,-116.4],[51.95,-117.1],[52.3,-117.9],[52.7,-118.4],[53.2,-119.3],[53.8,-120]];
+var W = 1080, H = 1000;
+function project(lat, lon) {
+  var y = lat >= 56 ? (60 - lat) / 4 * 0.2 : 0.2 + (56 - lat) / 7 * 0.8;
+  return [(lon + 120) / 10 * W, y * H];
+}
+
+/* Voronoi cells: clip the Alberta outline by the halfway line to every other town. */
+function buildMap() {
+  var pts = TOWNS.map(function (t) { return project(t[1], t[2]); });
+  var out = OUTLINE.map(function (p) { return project(p[0], p[1]); });
+  var cells = [], nb = pts.map(function () { return []; });
+  pts.forEach(function (p, i) {
+    var poly = out.map(function (q) { return { x: q[0], y: q[1], e: -1 }; }); // e = neighbour across edge leaving this vertex
+    pts.forEach(function (q, j) {
+      if (i === j) return;
+      var mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, dx = q[0] - p[0], dy = q[1] - p[1];
+      var side = function (v) { return (v.x - mx) * dx + (v.y - my) * dy; };
+      var res = [];
+      for (var k = 0; k < poly.length; k++) {
+        var a = poly[k], b = poly[(k + 1) % poly.length], sa = side(a), sb = side(b);
+        if (sa <= 0) res.push(a);
+        if ((sa <= 0) !== (sb <= 0)) {
+          var t = sa / (sa - sb);
+          res.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, e: sa <= 0 ? j : a.e });
+        }
+      }
+      poly = res;
+    });
+    cells.push(poly);
+    for (var k = 0; k < poly.length; k++) {
+      var a = poly[k], b = poly[(k + 1) % poly.length];
+      if (a.e >= 0 && Math.hypot(a.x - b.x, a.y - b.y) > 22 && nb[i].indexOf(a.e) < 0) nb[i].push(a.e);
+    }
+  });
+  nb.forEach(function (l, i) { l.forEach(function (j) { if (nb[j].indexOf(i) < 0) nb[j].push(i); }); });
+  return { w: W, h: H, pts: pts, cells: cells, nb: nb, outline: out };
+}
+var MAP = buildMap();
+
+/* ---------- rules data ---------- */
+var KINDS = {
+  farm: { name: 'Farmland', y: [0, 3, 0] }, oil: { name: 'Oil country', y: [1, 0, 2] },
+  ruin: { name: 'Ruins', y: [3, 0, 0] }, mount: { name: 'Mountains', y: [1, 0, 0] }
+};
+var UNITS = [
+  { name: 'Scrapper', plural: 'Scrappers', pow: 1, cost: [4, 0, 0], food: 1, fuel: 0, need: null, best: 2, d: 'Cheap and quick. Best at Flank.' },
+  { name: 'Enforcer', plural: 'Enforcers', pow: 3, cost: [10, 0, 0], food: 2, fuel: 0, need: 'rink', best: 1, d: 'Old hockey pads, new grudges. Best at Hold.' },
+  { name: 'Rig', plural: 'Rigs', pow: 6, cost: [18, 0, 3], food: 0, fuel: 1, need: 'garage', best: 0, d: 'Armoured truck. Best at Rush. Burns fuel.' }
+];
+var BUILD = {
+  farm: { name: 'Greenhouse', cost: [10, 0, 0], y: [0, 3, 0], d: '+3 food a turn' },
+  scrap: { name: 'Scrapyard', cost: [12, 0, 0], y: [3, 0, 0], d: '+3 scrap a turn' },
+  still: { name: 'Fuel still', cost: [12, 0, 0], y: [0, 0, 2], d: '+2 fuel a turn' },
+  walls: { name: 'Walls', cost: [14, 0, 0], y: [0, 0, 0], d: '+30% defence here' },
+  rink: { name: 'Old rink', cost: [16, 0, 0], y: [0, 0, 0], d: 'Train Enforcers here' },
+  garage: { name: 'Garage', cost: [20, 0, 2], y: [0, 0, 0], d: 'Build Rigs here' }
+};
+var BKEYS = ['farm', 'scrap', 'still', 'walls', 'rink', 'garage'];
+var TACTICS = [
+  { name: 'Rush', beats: 2, d: 'Hit them head on' },
+  { name: 'Hold', beats: 0, d: 'Dig in, let them come' },
+  { name: 'Flank', beats: 1, d: 'Go around the side' }
+];
+var SEASONS = [
+  { name: 'Spring', d: 'Mud. Attacks cost 5 fuel.', atk: 5, food: 1 },
+  { name: 'Summer', d: 'Dry roads. Attacks cost 3 fuel.', atk: 3, food: 1 },
+  { name: 'Fall', d: 'Harvest. Food is up by half. Attacks cost 3 fuel.', atk: 3, food: 1.5 },
+  { name: 'Winter', d: 'Ice roads. Attacks cost 1 fuel, but food is cut in half.', atk: 1, food: 0.5 }
+];
+var DIFF = [
+  { name: 'Easy', d: 'Rivals grow slowly and mostly leave you alone', inc: 0.75, hate: 0.45, start: 0, bonus: 14, grace: 9 },
+  { name: 'Normal', d: 'A fair fight', inc: 1, hate: 0.1, start: 2, bonus: 6, grace: 6 },
+  { name: 'Hard', d: 'Rivals grow fast and come looking for you', inc: 1.2, hate: -0.05, start: 3, bonus: 0, grace: 5 }
+];
+var RIVALS = [
+  { name: 'Refinery Kings', short: 'Kings', home: 10, nerve: 1.35, w: [3, 1, 1], d: 'They like to Rush.' },
+  { name: 'Chuckwagon Riders', short: 'Riders', home: 21, nerve: 1.3, w: [1, 1, 3], d: 'They like to Flank.' },
+  { name: 'Tar Barons', short: 'Barons', home: 3, nerve: 1.55, w: [2, 3, 1], d: 'They like to Hold.' },
+  { name: 'Badlanders', short: 'Badlanders', home: 22, nerve: 1.4, w: [1, 1, 1], d: 'Nobody can read them.' }
+];
+var STARTS = [
+  { t: 15, perk: 'bread', tag: 'Tough spot', d: 'Great soil, stuck between two big rivals. +4 food every turn, and 2 extra Enforcers to start.', army: [6, 3, 0] },
+  { t: 4, perk: 'gasoline', tag: 'Good first game', d: 'A quiet corner with room to grow. You start with a Rig and extra fuel.', army: [5, 1, 1] },
+  { t: 25, perk: 'gas', tag: 'Tough spot', d: 'Natural gas to burn. +3 fuel every turn, and 2 extra Enforcers to start.', army: [6, 3, 0] },
+  { t: 20, perk: 'high', tag: 'Defensive', d: 'Hard to reach. +20% defence everywhere you own.', army: [6, 1, 0] },
+  { t: 7, perk: 'scouts', tag: 'Tactical', d: 'Old radar crews. You read enemy tactics better in every battle.', army: [5, 2, 0] }
+];
+var PERKS = {
+  rush: { name: 'Full Throttle', d: 'Rush does 20% more damage' },
+  hold: { name: 'Dug In', d: 'Hold does 20% more damage' },
+  flank: { name: 'Back Roads', d: 'Flank does 20% more damage' },
+  cheap: { name: 'Word Gets Around', d: 'Scrappers cost 3 scrap, not 4' },
+  equip: { name: 'Equipment Manager', d: 'Enforcers cost 7 scrap, not 10' },
+  grease: { name: 'Grease Monkeys', d: 'Rigs burn no fuel between battles' },
+  cellar: { name: 'Root Cellars', d: 'Winter no longer cuts your food' },
+  loot: { name: 'Pickers', d: '+8 scrap for every battle you win' },
+  medic: { name: 'Field Medics', d: 'Get back a third of your losses after a win' },
+  siege: { name: 'Siege Crew', d: 'Enemy walls do nothing' },
+  lines: { name: 'Line Changes', d: 'No penalty for using the same tactic twice in a row' },
+  tongue: { name: 'Silver Tongue', d: 'Truces cost half and last 4 turns longer' },
+  refine: { name: 'Backyard Refinery', d: '+3 fuel every turn' },
+  home: { name: 'Home Ice', d: '+40% defence in any town with an old rink' },
+  scouts: { name: 'Long Lookouts', d: 'Read enemy tactics better in battle' }
+};
+var RENOWN = [6, 14, 24, 36, 50, 66, 84, 104];
+var GOAL = 20;
+
+/* ---------- helpers ---------- */
+function rnd(S) { // mulberry32, kept in the save so reloading does not reroll
+  S.seed = (S.seed + 0x6D2B79F5) | 0;
+  var t = Math.imul(S.seed ^ (S.seed >>> 15), 1 | S.seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+function ri(S, n) { return Math.floor(rnd(S) * n); }
+function power(a) { return a[0] * 1 + a[1] * 3 + a[2] * 6; }
+function count(a) { return a[0] + a[1] + a[2]; }
+function season(S) { return SEASONS[Math.floor((S.turn - 1) / 3) % 4]; }
+function year(S) { return Math.floor((S.turn - 1) / 12) + 1; }
+function has(S, f, p) { return f === 0 && S.perks.indexOf(p) >= 0; }
+function owned(S, f) { var r = []; S.t.forEach(function (t, i) { if (t.o === f) r.push(i); }); return r; }
+function slots(i) { return TOWNS[i][4] ? 3 : 2; }
+function canPay(S, f, c) { var r = S.f[f].res; return r[0] >= c[0] && r[1] >= c[1] && r[2] >= c[2]; }
+function pay(S, f, c, m) { for (var k = 0; k < 3; k++) S.f[f].res[k] -= c[k] * (m || 1); }
+function unitCost(S, f, u) {
+  var c = UNITS[u].cost.slice();
+  if (u === 0 && has(S, f, 'cheap')) c[0] = 3;
+  if (u === 1 && has(S, f, 'equip')) c[0] = 7;
+  return c;
+}
+function truce(S, a, b) { return a >= 0 && b >= 0 && (S.truce[Math.min(a, b) + '-' + Math.max(a, b)] || 0) >= S.turn; }
+function attackCost(S) { return season(S).atk; }
+function defBonus(S, i, attacker) {
+  var t = S.t[i], b = 0;
+  if (TOWNS[i][3] === 'mount') b += 0.25;
+  if (t.b.indexOf('walls') >= 0 && !has(S, attacker, 'siege')) b += 0.3;
+  if (has(S, t.o, 'high')) b += 0.2;
+  if (has(S, t.o, 'home') && t.b.indexOf('rink') >= 0) b += 0.4;
+  return b;
+}
+function townYield(S, i) {
+  var y = [2, 2, 0], k = KINDS[TOWNS[i][3]].y;
+  if (TOWNS[i][4]) { y[0] += 2; y[1] += 1; }
+  for (var n = 0; n < 3; n++) y[n] += k[n];
+  S.t[i].b.forEach(function (b) { for (var n = 0; n < 3; n++) y[n] += BUILD[b].y[n]; });
+  var m = season(S).food;
+  if (m < 1 && has(S, S.t[i].o, 'cellar')) m = 1;
+  y[1] = Math.round(y[1] * m);
+  return y;
+}
+function upkeep(S, f) {
+  var fo = 0, fu = 0;
+  owned(S, f).forEach(function (i) { var a = S.t[i].a; fo += a[0] + a[1] * 2; fu += a[2]; });
+  if (has(S, f, 'grease')) fu = 0;
+  return [0, fo, fu];
+}
+function income(S, f) { // net change next turn
+  var g = [3, 4, 2];
+  owned(S, f).forEach(function (i) { var y = townYield(S, i); for (var n = 0; n < 3; n++) g[n] += y[n]; });
+  if (f > 0) for (var n = 0; n < 3; n++) g[n] = Math.round(g[n] * DIFF[S.diff].inc);
+  if (has(S, f, 'bread')) g[1] += 4;
+  if (has(S, f, 'gas')) g[2] += 3;
+  if (has(S, f, 'refine')) g[2] += 3;
+  var u = upkeep(S, f);
+  return [g[0], g[1] - u[1], g[2] - u[2]];
+}
+function log(S, txt, i, who) { S.log.push({ t: S.turn, x: txt, i: i, w: who }); if (S.log.length > 60) S.log.shift(); }
+function fname(S, f) { return f < 0 ? 'Drifters' : S.f[f].name; }
+
+/* ---------- new campaign ---------- */
+function newGame(startIdx, diff, seed) {
+  var st = STARTS[startIdx], D = DIFF[diff];
+  var S = { v: 1, seed: seed | 0, turn: 1, diff: diff, start: startIdx, perks: [st.perk], renown: 0, tier: 0, offer: null, event: null,
+    seen: [], truce: {}, log: [], over: null, endless: false, stats: { won: 0, lost: 0, taken: 0 }, f: [], t: [] };
+  S.f.push({ name: 'You', short: 'You', home: st.t, res: [20 + D.bonus, 16 + D.bonus, 8], alive: true });
+  RIVALS.forEach(function (r) { S.f.push({ name: r.name, short: r.short, home: r.home, res: [16, 14, 6], alive: true }); });
+  TOWNS.forEach(function (t, i) {
+    var n = 5 + ri(S, 4) + (t[4] ? 4 : 0);
+    S.t.push({ o: -1, a: [n, t[4] ? 3 : 1, 0], m: [0, 0, 0], r: 0, b: [] });
+  });
+  S.f.forEach(function (f, k) {
+    var t = S.t[f.home];
+    t.o = k; t.b = k ? ['rink', 'walls'] : ['rink'];
+    t.a = k ? [6 + D.start, 3, 0] : st.army.slice();
+  });
+  if (st.perk === 'gasoline') S.f[0].res[2] += 8;
+  MAP.nb[st.t].forEach(function (j) { if (S.t[j].o < 0) S.t[j].a = [TOWNS[j][4] ? 6 : 4, 0, 0]; });
+  return S;
+}
+
+/* ---------- actions ---------- */
+function recruitCap(i) { return TOWNS[i][4] ? 6 : 4; }
+function canRecruit(S, f, i, u) {
+  var t = S.t[i];
+  if (UNITS[u].need && t.b.indexOf(UNITS[u].need) < 0) return 'Needs ' + (u === 1 ? 'an old rink' : 'a garage') + ' here';
+  if (t.r >= recruitCap(i)) return 'No more recruits here this turn';
+  if (!canPay(S, f, unitCost(S, f, u))) return 'Not enough supplies';
+  return '';
+}
+function recruit(S, f, i, u) {
+  if (canRecruit(S, f, i, u)) return false;
+  pay(S, f, unitCost(S, f, u)); var t = S.t[i];
+  t.a[u]++; t.m[u]++; t.r++; return true;
+}
+function canBuild(S, f, i, b) {
+  var t = S.t[i];
+  if (t.b.length >= slots(i)) return 'No room left here';
+  if ((b === 'walls' || b === 'rink' || b === 'garage') && t.b.indexOf(b) >= 0) return 'Already built';
+  if (!canPay(S, f, BUILD[b].cost)) return 'Not enough supplies';
+  return '';
+}
+function build(S, f, i, b) {
+  if (canBuild(S, f, i, b)) return false;
+  pay(S, f, BUILD[b].cost); S.t[i].b.push(b); return true;
+}
+function ready(S, i) { var t = S.t[i]; return [0, 1, 2].map(function (k) { return Math.max(0, t.a[k] - t.m[k]); }); }
+function move(S, from, to, army) {
+  for (var k = 0; k < 3; k++) { S.t[from].a[k] -= army[k]; S.t[to].a[k] += army[k]; S.t[to].m[k] += army[k]; }
+}
+function canAttack(S, f, to) {
+  if (truce(S, f, S.t[to].o)) return 'You have a truce';
+  if (S.f[f].res[2] < attackCost(S)) return 'Not enough fuel';
+  return '';
+}
+function odds(S, from, to, army) { // rough strength ratio
+  var d = power(S.t[to].a) * (1 + defBonus(S, to, S.t[from].o));
+  return d ? power(army) / d : 99;
+}
+
+/* ---------- battle ---------- */
+function startBattle(S, from, to, army) {
+  var f = S.t[from].o; S.f[f].res[2] -= attackCost(S);
+  for (var k = 0; k < 3; k++) S.t[from].a[k] -= army[k];
+  var B = { from: from, to: to, att: f, def: S.t[to].o, a: [army.slice(), S.t[to].a.slice()], hurt: [0, 0], round: 1, max: 5,
+    last: [-1, -1], rattled: [0, 0], duel: false, bonus: defBonus(S, to, f), done: null, log: [], read: null };
+  B.start = [power(B.a[0]), power(B.a[1])]; B.orig = [B.a[0].slice(), B.a[1].slice()];
+  if (!B.start[1]) finish(S, B, 'att'); else rollRead(S, B);
+  return B;
+}
+function foeSide(B) { return B.att === 0 ? 1 : 0; } // the side the computer plays against you
+function rollRead(S, B) {
+  var side = foeSide(B), f = side ? B.def : B.att;
+  var w = f > 0 ? RIVALS[f - 1].w : [2, 2, 1];
+  var v = w.map(function (x, k) { var r = 0.25 + rnd(S) * 1.6; return x * r * r * (B.last[side] === k ? 0.6 : 1); });
+  if ((B.att === 0 || B.def === 0) && has(S, 0, 'scouts')) v = v.map(function (x) { return x * x; });
+  var s = v[0] + v[1] + v[2];
+  B.read = v.map(function (x) { return x / s; });
+}
+function pick(S, w) { var r = rnd(S); return r < w[0] ? 0 : r < w[0] + w[1] ? 1 : 2; }
+function tacticMult(S, B, side, t) { // everything except the matchup
+  var a = B.a[side], p = power(a), f = side ? B.def : B.att, m = 1;
+  if (p) { var u = [2, 1, 0][t]; m += 0.3 * (a[u] * UNITS[u].pow) / p; }
+  if (B.last[side] === t && !has(S, f, 'lines')) m *= 0.8;
+  if (has(S, f, ['rush', 'hold', 'flank'][t])) m *= 1.2;
+  if (B.rattled[side]) m *= 0.75;
+  return m;
+}
+function hit(B, side, dmg) { // cheapest units fall first
+  B.hurt[side] += dmg; var lost = [0, 0, 0], a = B.a[side];
+  for (var k = 0; k < 3; k++) while (a[k] > 0 && B.hurt[side] >= UNITS[k].pow) { a[k]--; lost[k]++; B.hurt[side] -= UNITS[k].pow; }
+  if (!count(a)) B.hurt[side] = 0;
+  return lost;
+}
+function fight(S, B, my) { // my = tactic for the human (or side 0 when no human is involved)
+  var foe = foeSide(B), me = 1 - foe, t = [0, 0];
+  t[foe] = pick(S, B.read); t[me] = my;
+  var dmg = [0, 0], won = -1;
+  [0, 1].forEach(function (s) {
+    var o = 1 - s, m = TACTICS[t[s]].beats === t[o] ? 1.5 : TACTICS[t[o]].beats === t[s] ? 0.65 : 1;
+    if (m > 1) won = s;
+    dmg[s] = power(B.a[s]) * 0.3 * (0.85 + rnd(S) * 0.3) * m * tacticMult(S, B, s, t[s]) / (s === 0 ? 1 + B.bonus : 1);
+  });
+  var res = { t: t, won: won, lost: [hit(B, 0, dmg[1]), hit(B, 1, dmg[0])] };
+  B.last = t; B.log.push(res); B.round++;
+  var pa = power(B.a[0]) / B.start[0], pd = power(B.a[1]) / B.start[1];
+  if (pd <= 0.25 && pa >= pd && power(B.a[0]) > 0) finish(S, B, 'att');
+  else if (pa <= 0.25) finish(S, B, 'def');
+  else if (B.round > B.max) finish(S, B, 'def');
+  else rollRead(S, B);
+  return res;
+}
+function duelOdds(B, side) { var d = B.a[side][1] - B.a[1 - side][1]; return Math.max(0.35, Math.min(0.7, 0.5 + 0.05 * d)); }
+function duel(S, B, side) { // "drop the gloves"
+  B.duel = true; var win = rnd(S) < duelOdds(B, side), loser = win ? 1 - side : side;
+  B.rattled[loser] = 1;
+  var lost = hit(B, loser, power(B.a[loser]) * 0.15);
+  if (!count(B.a[loser])) finish(S, B, loser ? 'att' : 'def');
+  return { win: win, lost: lost };
+}
+function retreat(S, B) { hit(B, 0, power(B.a[0]) * 0.12); finish(S, B, 'def'); B.fled = true; }
+function finish(S, B, who) {
+  B.done = who; var T = S.t[B.to], F = S.t[B.from], k, w = who === 'att' ? 0 : 1, wf = w ? B.def : B.att;
+  if (has(S, wf, 'medic')) for (k = 0; k < 3; k++) B.a[w][k] += Math.round((B.orig[w][k] - B.a[w][k]) / 3);
+  if (has(S, wf, 'loot') && B.start[1]) S.f[0].res[0] += 8;
+  if (who === 'att') {
+    if (T.b.length && rnd(S) < 0.35) { var g = T.b.splice(ri(S, T.b.length), 1)[0]; B.wrecked = BUILD[g].name; }
+    T.o = B.att; T.a = B.a[0].slice(); T.m = B.a[0].slice(); T.r = 99;
+    if (B.att === 0) { S.stats.taken++; gainRenown(S, B.def < 0 ? 2 : 4); }
+    if (B.def >= 0) {
+      if (B.to === S.f[B.def].home) {
+        var loot = S.f[B.def].res.map(function (x) { return Math.floor(Math.max(0, x) / 2); });
+        for (k = 0; k < 3; k++) { S.f[B.att].res[k] += loot[k]; S.f[B.def].res[k] -= loot[k]; }
+        B.loot = loot;
+      }
+      if (!owned(S, B.def).length) { S.f[B.def].alive = false; B.killed = B.def; log(S, fname(S, B.def) + (B.def ? ' are finished' : ' lost everything'), B.to, B.att); if (B.att === 0) gainRenown(S, 6); }
+    }
+    log(S, fname(S, B.att) + ' took ' + TOWNS[B.to][0] + (B.def >= 0 ? ' from ' + (B.def ? fname(S, B.def) : 'you') : ''), B.to, B.att);
+  } else {
+    T.a = B.a[1].slice(); for (k = 0; k < 3; k++) { T.m[k] = Math.min(T.m[k], T.a[k]); F.a[k] += B.a[0][k]; F.m[k] += B.a[0][k]; }
+    if (B.def === 0) gainRenown(S, 2);
+    if (B.def >= 0) log(S, (B.def ? fname(S, B.def) : 'You') + ' held ' + TOWNS[B.to][0] + ' against ' + (B.att ? fname(S, B.att) : 'you'), B.to, B.def);
+  }
+  if (B.att === 0 || B.def === 0) S.stats[wf === 0 ? 'won' : 'lost']++;
+  checkOver(S);
+}
+function auto(S, B) {
+  while (!B.done) {
+    var human = B.att === 0 || B.def === 0;
+    fight(S, B, human ? bestTactic(S, B, 1 - foeSide(B)) : ri(S, 3));
+  }
+  return B;
+}
+function tacticScore(S, B, side, t) {
+  var s = 0; B.read.forEach(function (p, o) { s += p * (TACTICS[t].beats === o ? 1.5 : TACTICS[o].beats === t ? 0.65 : 1); });
+  return s * tacticMult(S, B, side, t);
+}
+function bestTactic(S, B, side) { var b = 0; for (var t = 1; t < 3; t++) if (tacticScore(S, B, side, t) > tacticScore(S, B, side, b)) b = t; return b; }
+
+/* ---------- renown ---------- */
+function gainRenown(S, n) { S.renown += n; }
+function makeOffer(S) { // call when it is safe to interrupt the player
+  if (S.offer || S.tier >= RENOWN.length || S.renown < RENOWN[S.tier]) return S.offer;
+  var pool = Object.keys(PERKS).filter(function (p) { return S.perks.indexOf(p) < 0; }), o = [];
+  while (o.length < 3 && pool.length) o.push(pool.splice(ri(S, pool.length), 1)[0]);
+  S.offer = o.length ? o : null; if (!o.length) S.tier = RENOWN.length;
+  return S.offer;
+}
+function takePerk(S, p) { S.perks.push(p); S.offer = null; S.tier++; }
+
+/* ---------- truces ---------- */
+function truceTerms(S, r) {
+  var c = 12 + 2 * owned(S, 0).length, half = has(S, 0, 'tongue');
+  return { cost: half ? Math.ceil(c / 2) : c, turns: half ? 10 : 6 };
+}
+function truceBlock(S, r) {
+  var T = truceTerms(S, r), until = S.truce['0-' + r] || 0;
+  if (!S.f[r].alive) return 'Wiped out';
+  if (until >= S.turn) return 'Truce for ' + (until - S.turn + 1) + ' more turn' + (until > S.turn ? 's' : '');
+  if (until && S.turn - until < 5) return 'Not ready to talk again yet';
+  if (owned(S, 0).length >= 13) return 'You are too big to trust now';
+  if (S.f[0].res[0] < T.cost) return 'Needs ' + T.cost + ' scrap';
+  return '';
+}
+function buyTruce(S, r) { if (truceBlock(S, r)) return false; var T = truceTerms(S, r); S.f[0].res[0] -= T.cost; S.truce['0-' + r] = S.turn + T.turns - 1; return true; }
+function factionPower(S, f) { return owned(S, f).reduce(function (s, i) { return s + power(S.t[i].a); }, 0); }
+
+/* ---------- turn flow ---------- */
+function collect(S, f) {
+  var inc = income(S, f), r = S.f[f].res, notes = [], k;
+  for (k = 0; k < 3; k++) r[k] += inc[k];
+  if (r[1] < 0) {
+    var gone = Math.ceil(-r[1] / 2), list = owned(S, f), n = 0; r[1] = 0;
+    for (var g = 0; g < 200 && gone > 0; g++) {
+      var i = list[ri(S, list.length)]; if (i === undefined) break;
+      var u = S.t[i].a[0] ? 0 : S.t[i].a[1] ? 1 : -1; if (u < 0) continue;
+      S.t[i].a[u]--; gone--; n++;
+    }
+    if (n) notes.push(n + (n > 1 ? ' fighters' : ' fighter') + ' left because there was no food');
+  }
+  if (r[2] < 0) {
+    var rigs = Math.ceil(-r[2] / 3), m = 0; r[2] = 0;
+    owned(S, f).forEach(function (i) { while (rigs > 0 && S.t[i].a[2]) { S.t[i].a[2]--; rigs--; m++; } });
+    if (m) notes.push(m + (m > 1 ? ' rigs were' : ' rig was') + ' abandoned with an empty tank');
+  }
+  owned(S, f).forEach(function (i) { S.t[i].m = [0, 0, 0]; S.t[i].r = 0; });
+  return notes;
+}
+function checkOver(S) {
+  if (S.over) return;
+  if (!owned(S, 0).length) { S.over = { win: false, why: 'Your last town is gone.' }; return; }
+  if (S.endless) return;
+  if (owned(S, 0).length >= GOAL) { S.over = { win: true, why: 'You hold ' + GOAL + ' towns. Alberta answers to you.' }; return; }
+  if (S.f.every(function (f, k) { return !k || !f.alive; })) { S.over = { win: true, why: 'Every rival is gone.' }; return; }
+  for (var k = 1; k < S.f.length; k++) if (owned(S, k).length >= GOAL) S.over = { win: false, why: S.f[k].name + ' hold ' + GOAL + ' towns. The province is theirs.' };
+}
+function frontier(S, f, i) { return MAP.nb[i].some(function (j) { return S.t[j].o !== f; }); }
+function threat(S, f, i) { return MAP.nb[i].reduce(function (s, j) { var o = S.t[j].o; return o >= 0 && o !== f && !truce(S, f, o) ? Math.max(s, power(S.t[j].a)) : s; }, 0); }
+
+/* One rival's turn. A generator, so the screen can stop for battles against the player. */
+function* aiTurn(S, f) {
+  var P = f ? RIVALS[f - 1] : { nerve: 1.4 }, D = DIFF[S.diff], r = S.f[f].res, i, k, mine;
+  collect(S, f);
+  mine = owned(S, f); if (!mine.length) return;
+  // build
+  for (var n = 0; n < 2; n++) {
+    var inc = income(S, f), spots = mine.filter(function (i) { return S.t[i].b.length < slots(i); });
+    if (!spots.length || r[0] < 12) break;
+    i = spots[ri(S, spots.length)]; var fr = threat(S, f, i) > 0, b;
+    if (inc[1] < 4) b = 'farm'; else if (inc[2] < 3) b = 'still';
+    else if (fr && !mine.some(function (j) { return S.t[j].b.indexOf('garage') >= 0; }) && S.turn > 6) b = 'garage';
+    else if (fr && rnd(S) < 0.35) b = rnd(S) < 0.6 ? 'walls' : 'rink'; else b = rnd(S) < 0.6 ? 'scrap' : 'farm';
+    build(S, f, i, b);
+  }
+  // recruit where it is most dangerous
+  var fronts = mine.filter(function (i) { return frontier(S, f, i); }).sort(function (a, b) { return (threat(S, f, b) - power(S.t[b].a) * 0.5) - (threat(S, f, a) - power(S.t[a].a) * 0.5); });
+  if (!fronts.length) fronts = mine;
+  for (var g = 0; g < 40; g++) {
+    var net = income(S, f), stock = r[1] + net[1] * 3; if (stock < 4) break;
+    var did = false;
+    for (k = 0; k < fronts.length && !did; k++) for (var u = 2; u >= 0 && !did; u--) {
+      if (u === 2 && net[2] < 2) continue;
+      did = recruit(S, f, fronts[k], u);
+    }
+    if (!did) break;
+  }
+  // attack
+  for (var tries = 0; tries < (f ? 1 + (S.diff > 1 || S.turn > 24 ? 1 : 0) : 2) && !S.over; tries++) {
+    if (r[2] < attackCost(S)) break;
+    var best = null;
+    owned(S, f).forEach(function (i) {
+      var army = ready(S, i), keep = threat(S, f, i) > 6 ? Math.min(army[0], 2) : 0; army[0] -= keep;
+      if (power(army) < 3) return;
+      MAP.nb[i].forEach(function (j) {
+        var o = S.t[j].o; if (o === f || truce(S, f, o)) return;
+        var q = odds(S, i, j, army), need = P.nerve + (o === 0 ? D.hate : 0);
+        if (f && o >= 0 && owned(S, o).length >= 12) need -= 0.2;
+        if (o === 0 && S.turn < D.grace) return;
+        if (o >= 0 && S.turn < 5) need += 0.6;
+        if (q < need) return;
+        var v = (TOWNS[j][4] ? 5 : 3) + (o >= 0 ? 2 : 0) + (o >= 0 && S.f[o].home === j ? 3 : 0) + Math.min(q, 3) + rnd(S) * 2;
+        if (!best || v > best.v) best = { v: v, i: i, j: j, a: army };
+      });
+    });
+    if (!best) break;
+    var B = startBattle(S, best.i, best.j, best.a);
+    if (B.def === 0 && !B.done) yield { type: 'battle', B: B }; else auto(S, B);
+    if (B.done === 'att' && B.def !== 0) yield { type: 'took', i: best.j, f: f, from: B.def };
+    if (B.done === 'att' && B.def === 0 && !B.start[1]) yield { type: 'took', i: best.j, f: f, from: 0 };
+    if (!B.done) auto(S, B);
+  }
+  // march idle troops toward the front
+  owned(S, f).forEach(function (i) {
+    if (frontier(S, f, i)) return;
+    var a = ready(S, i); if (!count(a)) return;
+    var seen = {}, q = [[i, -1]]; seen[i] = 1;
+    while (q.length) {
+      var c = q.shift();
+      if (c[1] >= 0 && frontier(S, f, c[0])) { move(S, i, c[1], a); return; }
+      MAP.nb[c[0]].forEach(function (j) { if (!seen[j] && S.t[j].o === f) { seen[j] = 1; q.push([j, c[1] < 0 ? j : c[1]]); } });
+    }
+  });
+}
+function* endTurn(S) {
+  S.lastTurn = S.log.length;
+  for (var f = 1; f < S.f.length; f++) if (S.f[f].alive && !S.over) { yield { type: 'turn', f: f }; yield* aiTurn(S, f); }
+  if (S.over) return;
+  // drifters slowly regroup
+  S.t.forEach(function (t) { if (t.o < 0 && S.turn % 4 === 0 && power(t.a) < 16) t.a[0]++; });
+  var before = season(S); S.turn++;
+  var notes = collect(S, 0);
+  yield { type: 'dawn', notes: notes, season: season(S) !== before };
+  if (S.turn > 2 && rnd(S) < 0.45) {
+    var pool = EVENTS.map(function (e, k) { return k; }).filter(function (k) { return S.seen.indexOf(k) < 0 && (!EVENTS[k].when || EVENTS[k].when(S)); });
+    if (!pool.length) { S.seen = []; } else { S.event = pool[ri(S, pool.length)]; S.seen.push(S.event); }
+  }
+}
+
+/* ---------- events ---------- */
+function give(S, a, b, c) { var r = S.f[0].res; r[0] = Math.max(0, r[0] + a); r[1] = Math.max(0, r[1] + b); r[2] = Math.max(0, r[2] + c); }
+function best(S) { return owned(S, 0).sort(function (a, b) { return power(S.t[b].a) - power(S.t[a].a); })[0]; }
+function troops(S, u, n) { var i = best(S); S.t[i].a[u] = Math.max(0, S.t[i].a[u] + n); return TOWNS[i][0]; }
+function isWinter(S) { return season(S).name === 'Winter'; }
+var EVENTS = [
+  { n: 'A long line of headlights', x: 'Forty people in school buses ask to stay. They are hungry, and a few of them can fight.', c: [
+    { l: 'Take them in', d: '−10 food, +4 Scrappers', need: [0, 10, 0], go: function (S) { give(S, 0, -10, 0); return 'They settle in ' + troops(S, 0, 4) + ' and start asking who is in charge.'; } },
+    { l: 'Trade, then send them on', d: '−4 food, +8 scrap', need: [0, 4, 0], go: function (S) { give(S, 8, -4, 0); return 'A fair deal. One kid waves from the back window.'; } },
+    { l: 'Turn them away', d: 'Nothing changes', go: function () { return 'The headlights go on down the highway.'; } }] },
+  { n: 'The Zamboni', x: 'Under a collapsed arena roof sits a Zamboni. It starts on the first try, as they always did.', c: [
+    { l: 'Bolt armour on it', d: '−8 scrap, +1 Rig', need: [8, 0, 0], go: function (S) { give(S, -8, 0, 0); return 'It does nine kilometres an hour and fears nothing. It is parked in ' + troops(S, 2, 1) + '.'; } },
+    { l: 'Strip it for parts', d: '+12 scrap', go: function (S) { give(S, 12, 0, 0); return 'The crew does it quietly, hats off.'; } },
+    { l: 'Flood the rink', d: '+3 renown', go: function (S) { gainRenown(S, 3); return 'People walk in from two towns over just to skate. They will remember who did it.'; } }] },
+  { n: 'Bad water', x: 'The well is making people sick.', c: [
+    { l: 'Truck in clean water', d: '−4 fuel', need: [0, 0, 4], go: function (S) { give(S, 0, 0, -4); return 'Everyone is on their feet in a week.'; } },
+    { l: 'Dig a new well', d: '−9 scrap', need: [9, 0, 0], go: function (S) { give(S, -9, 0, 0); return 'Cold, clear and yours.'; } },
+    { l: 'Boil it and hope', d: 'Lose 3 Scrappers', go: function (S) { return 'Hope was not enough in ' + troops(S, 0, -3) + '.'; } }] },
+  { n: 'Tanker on its side', x: 'A fuel tanker lies in the ditch, still half full. Tire tracks say you are not the first to notice.', c: [
+    { l: 'Grab it now', d: '70%: +9 fuel. 30%: lose 3 Scrappers', go: function (S) { if (rnd(S) < 0.7) { give(S, 0, 0, 9); return 'You siphon it dry and are gone before dark.'; } return 'It was bait. ' + troops(S, 0, -3) + ' sends out a burial party.'; } },
+    { l: 'Take a little and go', d: '+4 fuel', go: function (S) { give(S, 0, 0, 4); return 'Two barrels, no trouble.'; } }] },
+  { n: 'Shinny on the slough', x: 'A rival patrol is playing shinny on a frozen slough. They are one skater short, and they have seen you.', when: isWinter, c: [
+    { l: 'Lace up and play', d: '50%: +5 renown. 50%: +1 renown', go: function (S) { if (rnd(S) < 0.5) { gainRenown(S, 5); return 'You score the winner. By spring the story has you scoring six.'; } gainRenown(S, 1); return 'You lose badly, but they share their soup.'; } },
+    { l: 'Take their trucks while they play', d: '+7 fuel, −2 renown', go: function (S) { give(S, 0, 0, 7); S.renown = Math.max(0, S.renown - 2); return 'It works perfectly. Nobody on your side brags about it.'; } }] },
+  { n: 'Grasshoppers', x: 'The sky goes brown and the crop starts to disappear.', when: function (S) { return !isWinter(S); }, c: [
+    { l: 'Burn the field edges', d: '−4 fuel', need: [0, 0, 4], go: function (S) { give(S, 0, 0, -4); return 'The smoke turns them. Most of the crop is saved.'; } },
+    { l: 'Harvest what you can', d: '−7 food', go: function (S) { give(S, 0, -7, 0); return 'Every hand in town works through the night.'; } }] },
+  { n: 'The mechanic', x: 'She walks in with a wrench and a price. She says she can make anything run.', c: [
+    { l: 'Hire her', d: '−14 scrap, +1 Rig, +3 fuel', need: [14, 0, 0], go: function (S) { give(S, -14, 0, 3); return 'Two days later something loud rolls into ' + troops(S, 2, 1) + '.'; } },
+    { l: 'Feed her and pass', d: '−3 food, +2 renown', need: [0, 3, 0], go: function (S) { give(S, 0, -3, 0); gainRenown(S, 2); return 'She tells people you were decent about it.'; } },
+    { l: 'Not today', d: 'Nothing changes', go: function () { return 'She shrugs and keeps walking.'; } }] },
+  { n: 'Seed vault', x: 'A sealed room in the old research station holds seed, dry and labelled in neat handwriting.', c: [
+    { l: 'Plant it', d: '+12 food', go: function (S) { give(S, 0, 12, 0); return 'Barley, peas and something nobody can identify but everybody likes.'; } },
+    { l: 'Sell it', d: '+12 scrap', go: function (S) { give(S, 12, 0, 0); return 'Every farmer within a day of here pays up.'; } }] },
+  { n: 'Deserters', x: 'Three heavies in cracked goalie pads want to switch sides.', c: [
+    { l: 'Sign them', d: '−9 scrap, +2 Enforcers', need: [9, 0, 0], go: function (S) { give(S, -9, 0, 0); return 'Two pass the tryout in ' + troops(S, 1, 2) + '. The third makes soup.'; } },
+    { l: 'Buy their information', d: '−4 scrap, +3 renown', need: [4, 0, 0], go: function (S) { give(S, -4, 0, 0); gainRenown(S, 3); return 'It was good information, and you made good use of it.'; } },
+    { l: 'Send them off', d: 'Nothing changes', go: function () { return 'They clank away down the road.'; } }] },
+  { n: 'Chinook', x: 'It is twenty below at breakfast and plus ten by lunch. The roofs are pouring.', when: isWinter, c: [
+    { l: 'Send everyone scavenging', d: '+10 scrap', go: function (S) { give(S, 10, 0, 0); return 'The drifts pull back and show you a whole hardware store.'; } },
+    { l: 'Send everyone hunting', d: '+9 food', go: function (S) { give(S, 0, 9, 0); return 'The deer were just as surprised as you were.'; } }] },
+  { n: 'Radio voice', x: 'A steady voice on the old AM band is reading out where the food is hidden. Is it real?', c: [
+    { l: 'Follow it', d: '60%: +14 food. 40%: −4 fuel', go: function (S) { if (rnd(S) < 0.6) { give(S, 0, 14, 0); return 'Shelves to the ceiling. The voice wishes you good luck.'; } give(S, 0, 0, -4); return 'An empty barn and a long drive home.'; } },
+    { l: 'Tell everyone about it', d: '+2 renown', go: function (S) { gainRenown(S, 2); return 'People eat. They remember who passed it on.'; } }] },
+  { n: 'Hail', x: 'Hail the size of pucks comes through every roof you own.', when: function (S) { return !isWinter(S); }, c: [
+    { l: 'Fix the roofs', d: '−10 scrap', need: [10, 0, 0], go: function (S) { give(S, -10, 0, 0); return 'Tin sheets and road signs. It keeps the rain out.'; } },
+    { l: 'Save the food first', d: '−5 food', go: function (S) { give(S, 0, -5, 0); return 'You lose some, but not most.'; } }] },
+  { n: 'The trophy', x: 'Someone turns up with a dented silver cup, names scratched all around it. They swear it is the real one.', c: [
+    { l: 'Buy it', d: '−12 scrap, +6 renown', need: [12, 0, 0], go: function (S) { give(S, -12, 0, 0); gainRenown(S, 6); return 'It is almost certainly not the real one. Nobody cares. They line up to touch it.'; } },
+    { l: 'Melt it down', d: '+7 scrap', go: function (S) { give(S, 7, 0, 0); return 'It was not silver.'; } }] },
+  { n: 'Elk on the highway', x: 'Several hundred of them, in no hurry at all.', c: [
+    { l: 'Hunt', d: '+10 food, −2 fuel', need: [0, 0, 2], go: function (S) { give(S, 0, 10, -2); return 'Smokehouses run for a week.'; } },
+    { l: 'Wait for them to pass', d: '+1 renown', go: function (S) { gainRenown(S, 1); return 'It takes six hours. The kids talk about it for months.'; } }] }
+];
+function eventBlock(S, c) { return c.need && !canPay(S, 0, c.need) ? 'Not enough supplies' : ''; }
+function answerEvent(S, k) { var c = EVENTS[S.event].c[k]; if (eventBlock(S, c)) return null; var r = c.go(S); S.event = null; return r; }
+
+root.Engine = { TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
+  STARTS: STARTS, PERKS: PERKS, RENOWN: RENOWN, GOAL: GOAL, EVENTS: EVENTS, power: power, count: count, season: season, year: year, owned: owned,
+  slots: slots, unitCost: unitCost, truce: truce, attackCost: attackCost, defBonus: defBonus, townYield: townYield, income: income, fname: fname,
+  newGame: newGame, recruitCap: recruitCap, canRecruit: canRecruit, recruit: recruit, canBuild: canBuild, build: build, ready: ready, move: move,
+  canAttack: canAttack, odds: odds, startBattle: startBattle, fight: fight, duel: duel, duelOdds: duelOdds, retreat: retreat, auto: auto,
+  tacticScore: tacticScore, bestTactic: bestTactic, foeSide: foeSide, makeOffer: makeOffer, takePerk: takePerk, truceTerms: truceTerms,
+  truceBlock: truceBlock, buyTruce: buyTruce, factionPower: factionPower, checkOver: checkOver, aiTurn: aiTurn, endTurn: endTurn,
+  eventBlock: eventBlock, answerEvent: answerEvent, rnd: rnd };
+if (typeof module !== 'undefined') module.exports = root.Engine;
+})(typeof window !== 'undefined' ? window : globalThis);

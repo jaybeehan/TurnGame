@@ -1,0 +1,86 @@
+package ca.jaybeehan.deadice;
+
+import android.app.Activity;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.util.Log;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+
+/** Full-screen shell: shows the game, passes it remote or gamepad presses, and stores its saves. */
+public class MainActivity extends Activity {
+    private WebView web;
+    private SharedPreferences saves;
+
+    /** What the game can call. It only ever loads files packed in the app; there is no internet permission. */
+    private class Bridge {
+        @JavascriptInterface public void save(String key, String value) { saves.edit().putString(key, value).commit(); }
+        @JavascriptInterface public String load(String key) { return saves.getString(key, ""); }
+        @JavascriptInterface public void exit() { runOnUiThread(MainActivity.this::finish); }
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        saves = getSharedPreferences("saves", MODE_PRIVATE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        web = new WebView(this);
+        web.setBackgroundColor(0xFF12201F);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setVerticalScrollBarEnabled(false);
+        web.setHorizontalScrollBarEnabled(false);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setUseWideViewPort(true);
+        s.setTextZoom(100);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onConsoleMessage(ConsoleMessage m) {
+                Log.i("DeadIce", m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+                return true;
+            }
+        });
+        web.addJavascriptInterface(new Bridge(), "Native");
+        setContentView(web);
+        web.loadUrl("file:///android_asset/index.html");
+    }
+
+    private static String name(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP: return "up";
+            case KeyEvent.KEYCODE_DPAD_DOWN: return "down";
+            case KeyEvent.KEYCODE_DPAD_LEFT: return "left";
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return "right";
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_NUMPAD_ENTER:
+            case KeyEvent.KEYCODE_BUTTON_A: return "ok";
+            case KeyEvent.KEYCODE_BACK:
+            case KeyEvent.KEYCODE_ESCAPE:
+            case KeyEvent.KEYCODE_BUTTON_B: return "back";
+            case KeyEvent.KEYCODE_MENU:
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_BUTTON_START: return "play";
+            default: return null;
+        }
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        String k = name(e.getKeyCode());
+        if (k == null) return super.dispatchKeyEvent(e);
+        boolean arrow = k.equals("up") || k.equals("down") || k.equals("left") || k.equals("right");
+        // Holding an arrow repeats. Holding OK or Back does not, so nothing gets confirmed by accident.
+        if (e.getAction() == KeyEvent.ACTION_DOWN && (arrow || e.getRepeatCount() == 0))
+            web.evaluateJavascript("window.tv&&tv('" + k + "')", null);
+        return true;
+    }
+
+    @Override protected void onResume() { super.onResume(); web.onResume(); web.resumeTimers(); }
+    @Override protected void onPause() { web.onPause(); web.pauseTimers(); super.onPause(); }
+    @Override protected void onDestroy() { web.resumeTimers(); web.destroy(); super.onDestroy(); }
+}

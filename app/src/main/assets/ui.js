@@ -1,0 +1,410 @@
+/* Dead Ice - everything on screen. Input arrives through window.tv(key):
+   up, down, left, right, ok, back, play. Android sends those from the remote. */
+(function () {
+'use strict';
+var E = window.Engine, $ = function (id) { return document.getElementById(id); };
+var COL = ['#ffc72c', '#f0563d', '#4aa3e8', '#b07bea', '#5fcf8f'], LAND = '#46605a', BG = '#12201f';
+var S = null, slot = 0, cur = 0, P = null, M = [], busy = false, skip = false, hot = null;
+var names = E.TOWNS.map(function (t) { return t[0]; });
+
+/* ---------- storage ---------- */
+var mem = {};
+function put(k, v) { mem[k] = v; try { if (window.Native) window.Native.save(k, v); else localStorage.setItem('deadice.' + k, v); } catch (e) { } }
+function get(k) { try { var v = window.Native ? window.Native.load(k) : localStorage.getItem('deadice.' + k); return v || mem[k] || ''; } catch (e) { return mem[k] || ''; } }
+function readSlot(n) { try { var s = JSON.parse(get('slot' + n)); return s && s.v === 1 ? s : null; } catch (e) { return null; } }
+function save() { if (S) { put('slot' + slot, JSON.stringify(S)); put('last', String(slot)); } }
+var opt = { sound: 1, fast: 0 };
+try { var o0 = JSON.parse(get('opt') || '{}'); for (var ok in o0) opt[ok] = o0[ok]; } catch (e) { }
+
+/* ---------- sound ---------- */
+var ac = null;
+function beep(seq) { // [freq, start, length, type, volume]
+  if (!opt.sound) return;
+  try {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    seq.forEach(function (n) {
+      var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + n[1];
+      o.type = n[3] || 'triangle'; o.frequency.setValueAtTime(n[0], t); if (n[5]) o.frequency.exponentialRampToValueAtTime(n[5], t + n[2]);
+      g.gain.setValueAtTime(n[4] || 0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + n[2]);
+      o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + n[2]);
+    });
+  } catch (e) { }
+}
+var snd = {
+  tick: function () { beep([[520, 0, 0.04, 'triangle', 0.035]]); }, ok: function () { beep([[440, 0, 0.06], [660, 0.05, 0.09]]); },
+  no: function () { beep([[150, 0, 0.14, 'square', 0.03]]); }, hit: function () { beep([[190, 0, 0.22, 'sawtooth', 0.1, 45], [90, 0.02, 0.3, 'square', 0.05, 35]]); },
+  win: function () { beep([[392, 0, 0.14], [523, 0.13, 0.14], [659, 0.26, 0.3]]); }, lose: function () { beep([[330, 0, 0.2], [262, 0.18, 0.2], [196, 0.36, 0.4]]); },
+  horn: function () { beep([[233, 0, 0.8, 'sawtooth', 0.05], [294, 0, 0.8, 'sawtooth', 0.05], [349, 0, 0.8, 'sawtooth', 0.04]]); }
+};
+
+/* ---------- icons ---------- */
+function svg(d) { return '<svg viewBox="0 0 48 48">' + d + '</svg>'; }
+var UI = [
+  svg('<g fill="currentColor"><circle cx="24" cy="13" r="9"/><path d="M8 44c0-13 7-19 16-19s16 6 16 19z"/></g>'),
+  svg('<path fill="currentColor" fill-rule="evenodd" d="M24 3c11 0 16 8 16 18 0 13-8 24-16 24S8 34 8 21C8 11 13 3 24 3zM13 18v7h8v-7zM27 18v7h8v-7zM18 32v3h3v-3zM27 32v3h3v-3zM22.500 27v3h3v-3z"/>'),
+  svg('<path fill="currentColor" fill-rule="evenodd" d="M2 12h27v22H2zM31 18h9l6 9v7H31zM34 21v5h7l-3-5z"/><circle cx="12" cy="36" r="6" fill="currentColor"/><circle cx="37" cy="36" r="6" fill="currentColor"/>')
+];
+var RI = [
+  svg('<path fill="#c9d3cf" fill-rule="evenodd" d="M20 3h8l1 6 5 2 5-4 5 6-4 5 2 5 4 1v6l-6 2-2 4 3 6-6 4-5-4h-6l-5 4-6-4 3-6-2-4-6-2v-6l6-1 2-5-4-5 5-6 5 4 4-2zM24 17a7 7 0 100 14 7 7 0 000-14z"/>'),
+  svg('<g fill="#ffd977"><rect x="22" y="14" width="4" height="32"/><ellipse cx="24" cy="8" rx="5" ry="7"/><ellipse cx="14" cy="17" rx="5" ry="8" transform="rotate(-35 14 17)"/><ellipse cx="34" cy="17" rx="5" ry="8" transform="rotate(35 34 17)"/><ellipse cx="14" cy="30" rx="5" ry="8" transform="rotate(-35 14 30)"/><ellipse cx="34" cy="30" rx="5" ry="8" transform="rotate(35 34 30)"/></g>'),
+  svg('<path fill="#ff8d6b" fill-rule="evenodd" d="M8 12h22v-6h8v6h2v34H8zM15 20l18 19 3-3-18-19zM33 17L15 36l3 3 18-19z"/>')
+];
+function badge(f, x, y, r) { // each faction has its own shape as well as its own colour
+  var c = f < 0 ? '#263c38' : COL[f], p;
+  if (f === 0) return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + c + '" stroke="' + BG + '" stroke-width="4"/>';
+  if (f < 0) return '<circle cx="' + x + '" cy="' + y + '" r="' + r * 0.86 + '" fill="' + c + '"/>';
+  var n = [0, 4, 4, 6, 3][f], rot = [0, 45, 0, 0, -90][f], R = r * [1, 1.28, 1.3, 1.14, 1.55][f], a = []; if (f === 4) y -= -r * 0.12;
+  for (var k = 0; k < n; k++) { p = (rot + k * 360 / n) * Math.PI / 180; a.push((x + R * Math.cos(p)).toFixed(1) + ',' + (y + R * Math.sin(p)).toFixed(1)); }
+  return '<polygon points="' + a.join(' ') + '" fill="' + c + '" stroke="' + BG + '" stroke-width="4" stroke-linejoin="round"/>';
+}
+
+/* ---------- map ---------- */
+var Z = E.MAP, polys = Z.cells.map(function (c) { return c.map(function (v) { return v.x.toFixed(1) + ',' + v.y.toFixed(1); }).join(' '); });
+function drawMap() {
+  var o = '', top = '';
+  polys.forEach(function (p, i) {
+    var f = S ? S.t[i].o : -1;
+    o += '<polygon points="' + p + '" fill="' + (f < 0 ? LAND : COL[f]) + '" fill-opacity="' + (f < 0 ? 1 : 0.62) + '" stroke="' + BG + '" stroke-width="7" stroke-linejoin="round"/>';
+  });
+  if (hot) o += '<polygon points="' + polys[hot.i] + '" fill="' + hot.c + '"/>';
+  var sel = P && P.sel !== undefined ? P.sel : cur;
+  if (S || (P && P.sel !== undefined)) o += '<polygon points="' + polys[sel] + '" fill="#fff" fill-opacity=".16" stroke="#fff" stroke-width="9" stroke-linejoin="round"/>';
+  Z.pts.forEach(function (p, i) {
+    var f = S ? S.t[i].o : -1, x = p[0], y = p[1] - 8, city = E.TOWNS[i][4], r = city ? 31 : 26;
+    if (S) {
+      if (f >= 0 && S.f[f].home === i) top += '<path transform="translate(' + (x + r - 9) + ',' + (y - r - 15) + ')" fill="#fff" stroke="' + BG + '" stroke-width="2" d="M15 0l4.500 10 10.500 1-8 7 2.500 11L15 23 5.500 29 8 18 0 11l10.500-1z"/>';
+      top += badge(f, x, y, r) + '<text x="' + x + '" y="' + (y + 11) + '" font-size="32" style="font-weight:800" fill="' + (f < 0 ? '#dfe8e3' : BG) + '">' + E.power(S.t[i].a) + '</text>';
+    } else top += '<circle cx="' + x + '" cy="' + y + '" r="' + (city ? 11 : 7) + '" fill="#f5eedd"/>';
+    top += '<text x="' + Math.min(x, 1088 - names[i].length * 6.4) + '" y="' + (y + r + 27) + '" font-size="' + (city ? 32 : 28) + '" fill="#fff" stroke="' + BG + '" stroke-width="6" stroke-linejoin="round" style="paint-order:stroke">' + names[i] + '</text>';
+  });
+  if (P && P.arrow) {
+    var a = Z.pts[P.arrow[0]], b = Z.pts[P.arrow[1]], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
+    var x1 = a[0] + ux * 34, y1 = a[1] - 8 + uy * 34, x2 = b[0] - ux * 40, y2 = b[1] - 8 - uy * 40, hx = x2 - ux * 26, hy = y2 - uy * 26;
+    top += '<path d="M' + x1 + ' ' + y1 + 'L' + hx + ' ' + hy + '" stroke="' + BG + '" stroke-width="22"/><path d="M' + x1 + ' ' + y1 + 'L' + hx + ' ' + hy + '" stroke="#fff" stroke-width="12"/><polygon fill="#fff" stroke="' + BG + '" stroke-width="4" points="' + [x2, y2, hx - uy * 24, hy + ux * 24, hx + uy * 24, hy - ux * 24].join(' ') + '"/>';
+  }
+  $('map').innerHTML = o + top;
+  $('legend').innerHTML = !S ? '' : S.f.map(function (f, k) {
+    var n = E.owned(S, k).length;
+    return '<div class="' + (f.alive ? '' : 'out') + '"><svg viewBox="0 0 48 48">' + badge(k, 24, 24, 17) + '</svg>' + f.name + '<span>' + n + (E.truce(S, 0, k) && k ? ', truce' : '') + '</span></div>';
+  }).join('');
+}
+
+/* ---------- panel ---------- */
+function sign(n) { return n >= 0 ? '+' + n : '−' + (-n); }
+function price(c) { var r = []; ['scrap', 'food', 'fuel'].forEach(function (n, k) { if (c[k]) r.push(c[k] + ' ' + n); }); return r.join(', '); }
+function topHtml() {
+  var s = E.season(S), n = E.owned(S, 0).length, inc = E.income(S, 0), r = S.f[0].res;
+  return '<div class="season"><span>' + s.name + '</span><small>Year ' + E.year(S) + ', turn ' + S.turn + '</small></div><div class="sd">' + s.d + '</div>' +
+    '<div><b>' + n + '</b>' + (S.endless ? ' towns held' : ' of ' + E.GOAL + ' towns to win') + '</div><div class="prog"><i style="width:' + Math.min(100, n / E.GOAL * 100) + '%"></i></div>' +
+    '<div class="res">' + r.map(function (v, k) { return '<div>' + RI[k] + '<span>' + v + '</span><em class="' + (inc[k] < 0 ? 'neg' : '') + '">' + sign(inc[k]) + '</em></div>'; }).join('') + '</div>';
+}
+function armyHtml(a) { var h = a.map(function (n, k) { return n ? UI[k] + '<span>' + n + '</span>' : ''; }).join(''); return '<div class="army">' + (h || 'Empty') + '</div>'; }
+function townHtml(i) {
+  var t = S.t[i], T = E.TOWNS[i], f = t.o, y = E.townYield(S, i), def = Math.round(E.defBonus(S, i, f === 0 ? -1 : 0) * 100);
+  var b = t.b.map(function (k) { return E.BUILD[k].name; });
+  return '<div class="town" style="border-color:' + (f < 0 ? LAND : COL[f]) + '"><h2>' + T[0] + '</h2><div class="own">' + (f === 0 ? 'Yours' : E.fname(S, f)) + ', ' + E.KINDS[T[3]].name.toLowerCase() + (T[4] ? ' city' : '') +
+    (def ? ', +' + def + '% defence' : '') + '</div>' + armyHtml(t.a) + '<p>' + (f === 0 ? 'Makes ' + price(y) + '. ' + (b.length ? b.join(', ') + '. ' : '') + (E.slots(i) - b.length) + ' of ' + E.slots(i) + ' lots free.' : T[5] + (b.length ? ' <b>' + b.join(', ') + '.</b>' : '')) + '</p></div>';
+}
+function rowHtml(it, on) {
+  return '<div class="row' + (on ? ' on' : '') + (it.dis ? ' dis' : '') + '"><div><div class="l">' + it.l + '</div>' + (it.d ? '<div class="d">' + it.d + '</div>' : '') + '</div>' + (it.v !== undefined ? '<div class="v">' + it.v + '</div>' : '') + '</div>';
+}
+function draw() {
+  drawMap();
+  if (P) {
+    $('panel').className = P.map ? 'idle' : '';
+    $('top').innerHTML = P.top !== undefined ? P.top : topHtml();
+    $('card').innerHTML = P.card || '';
+    // keep long lists on screen
+    var n = P.items.length, max = P.max || 6, from = Math.max(0, Math.min(P.idx - max + 2, n - max));
+    $('list').innerHTML = P.items.slice(from, from + max).map(function (it, k) { return rowHtml(it, !P.map && k + from === P.idx); }).join('');
+    $('hint').innerHTML = (P.hint || '<b>OK</b> choose &nbsp; <b>Back</b> go back') + (n > max && !P.map ? ' &nbsp; ' + (P.idx + 1) + ' of ' + n : '');
+  }
+  drawModal();
+}
+function setPanel(p) { P = p; if (P.idx === undefined) P.idx = 0; if (P.idx >= P.items.length) P.idx = P.items.length - 1; focusItem(P); draw(); }
+function focusItem(L) { var it = L.items[L.idx]; if (it && it.focus) it.focus(); }
+
+/* ---------- modals ---------- */
+function drawModal() {
+  var m = M[M.length - 1], el = $('modal'); el.style.display = m ? 'block' : 'none'; if (!m) { el.innerHTML = ''; return; }
+  if (m.draw) { el.innerHTML = m.draw(m); return; }
+  var rows = m.items.map(function (it, k) { return rowHtml(it, k === m.idx); }).join('');
+  el.innerHTML = '<div class="box"><h1>' + m.title + '</h1><div class="t">' + (m.text || '') + '</div>' + (m.cols ? '<div class="cols" style="grid-template-columns:repeat(' + m.cols + ',1fr)">' + rows + '</div>' : rows) + '</div>';
+}
+function openModal(m) { m.idx = m.idx || 0; M.push(m); draw(); }
+function closeModal(m) { var k = M.indexOf(m); if (k >= 0) M.splice(k, 1); draw(); }
+function ask(title, text, items, more) { // resolves with the index chosen; Back picks `back` when given
+  return new Promise(function (res) {
+    var m = { title: title, text: text, items: items.map(function (it, k) { var c = {}; for (var x in it) c[x] = it[x]; c.go = function () { closeModal(m); res(k); }; return c; }) };
+    for (var x in more || {}) m[x] = more[x];
+    m.onBack = function () { if (m.back !== undefined) { closeModal(m); res(m.back); } };
+    openModal(m);
+  });
+}
+function tell(title, text, label) { return ask(title, text, [{ l: label || 'Continue' }], { back: 0 }); }
+
+/* ---------- input ---------- */
+var stepKeys = { up: -1, down: 1, left: -1, right: 1 };
+window.tv = function (k) {
+  var m = M[M.length - 1];
+  if (busy && !m) { if (k === 'ok') skip = true; return true; }
+  if (!m && P && P.map) { mapKey(k); return true; }
+  var L = m || P; if (!L) return true;
+  var it = L.items[L.idx];
+  if (k === 'play') { if (!m && S && !busy) { command(); } return true; }
+  if (k === 'back') { if (L.onBack) { snd.tick(); L.onBack(); } return true; }
+  if (k === 'ok') { if (!it) return true; if (it.dis) { snd.no(); return true; } snd.ok(); if (it.go) it.go(); return true; }
+  if (!stepKeys[k]) return true;
+  var side = k === 'left' || k === 'right';
+  if (!L.cols && side) { if (it && it[k]) { snd.tick(); it[k](); draw(); } else if (k === 'left' && !m && S && L.onBack) L.onBack(); return true; }
+  if (L.cols && !side && L.items.length <= L.cols) return true;
+  var n = L.idx + stepKeys[k] * (L.cols && !side ? L.cols : 1);
+  if (n < 0 || n >= L.items.length) { if (L.cols) return true; n = (n + L.items.length) % L.items.length; }
+  if (n !== L.idx) { L.idx = n; snd.tick(); focusItem(L); draw(); }
+  return true;
+};
+function neighbour(i, k) {
+  var a = Z.pts[i], v = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[k], b = -1, bs = 1e9;
+  Z.pts.forEach(function (p, j) {
+    if (j === i) return; var dx = p[0] - a[0], dy = p[1] - a[1], along = dx * v[0] + dy * v[1], off = Math.abs(dx * v[1]) + Math.abs(dy * v[0]);
+    if (along < 12 || off > along * 1.9) return; var s = along + off * 1.35; if (s < bs) { bs = s; b = j; }
+  });
+  return b;
+}
+window._neighbour = neighbour;
+function mapKey(k) {
+  if (k === 'ok') { snd.ok(); townMenu(cur); return; }
+  if (k === 'back' || k === 'play') { snd.tick(); command(); return; }
+  var n = neighbour(cur, k); if (n >= 0) { cur = n; snd.tick(); mapView(); }
+}
+var KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', ' ': 'play', Escape: 'back', Backspace: 'back', GoBack: 'back' };
+window.addEventListener('keydown', function (e) { var k = KEYS[e.key]; if (k) { e.preventDefault(); window.tv(k); } });
+
+/* ---------- town menus ---------- */
+function mapView() { setPanel({ map: true, card: townHtml(cur), items: townItems(cur).slice(0, 4), max: 4, hint: '<b>Arrows</b> look around &nbsp; <b>OK</b> give orders &nbsp; <b>Back</b> menu and end turn' }); }
+function chance(q) { return q > 1.7 ? 'Very good odds' : q > 1.25 ? 'Good odds' : q > 0.95 ? 'Close fight' : q > 0.7 ? 'Risky' : 'Long shot'; }
+function townItems(i) {
+  var t = S.t[i];
+  if (t.o === 0) {
+    var rd = E.ready(S, i), r = E.count(rd);
+    return [
+      { l: 'March or attack', d: r ? r + ' ready to move' : E.count(t.a) ? 'Everyone here has moved. Try next turn.' : 'Nobody is here', dis: !r, go: function () { targetMenu(i); } },
+      { l: 'Recruit', d: Math.max(0, E.recruitCap(i) - t.r) + ' can join here this turn', dis: t.r >= E.recruitCap(i), go: function () { recruitMenu(i, 0); } },
+      { l: 'Build', d: E.slots(i) - t.b.length ? (E.slots(i) - t.b.length) + ' free lots' .replace('lots', E.slots(i) - t.b.length > 1 ? 'lots' : 'lot') : 'No room left', dis: t.b.length >= E.slots(i), go: function () { buildMenu(i, 0); } }];
+  }
+  var from = Z.nb[i].filter(function (j) { return S.t[j].o === 0; }), why = E.canAttack(S, 0, i);
+  if (!from.length) return [{ l: 'Out of reach', d: 'You need a town next door to attack from', dis: true }];
+  return from.map(function (j) {
+    var a = E.ready(S, j), n = E.count(a);
+    return { l: 'Attack from ' + names[j], d: why || (n ? 'Strength ' + E.power(a) + '. ' + chance(E.odds(S, j, i, a)) + '.' : 'Nobody ready there this turn'), dis: !!why || !n, v: why || !n ? '' : E.attackCost(S) + ' fuel',
+      focus: function () { P.arrow = [j, i]; }, go: function () { armyMenu(j, i, function () { townMenu(i); }); } };
+  });
+}
+function townMenu(i) { cur = i; setPanel({ card: townHtml(i), items: townItems(i), max: 4, onBack: mapView }); }
+function targetMenu(i) {
+  var list = Z.nb[i].slice().sort(function (a, b) { return (S.t[a].o === 0) - (S.t[b].o === 0) || E.power(S.t[a].a) - E.power(S.t[b].a); }), rd = E.ready(S, i);
+  setPanel({ card: '<div class="town" style="border-color:' + COL[0] + '"><h2>From ' + names[i] + '</h2>' + armyHtml(rd) + '</div>', max: 5, onBack: function () { townMenu(i); }, items: list.map(function (j) {
+    var own = S.t[j].o === 0, why = own ? '' : E.canAttack(S, 0, j);
+    return { l: (own ? 'March to ' : 'Attack ') + names[j], d: own ? 'Yours, strength ' + E.power(S.t[j].a) : why || E.fname(S, S.t[j].o) + ', strength ' + E.power(S.t[j].a) + '. ' + chance(E.odds(S, i, j, rd)) + '.', dis: !!why,
+      v: own || why ? '' : E.attackCost(S) + ' fuel', focus: function () { P.arrow = [i, j]; P.sel = j; }, go: function () { armyMenu(i, j, function () { targetMenu(i); }); } };
+  }) });
+}
+function armyMenu(from, to, back) {
+  var rd = E.ready(S, from), a = rd.slice(), own = S.t[to].o === 0; if (a[0] > 0 && E.count(S.t[from].a) === E.count(a) && E.count(a) > 1) a[0]--;
+  function show(idx) {
+    var left = E.count(S.t[from].a) - E.count(a), items = [{ l: own ? 'March' : 'Attack', dis: !E.count(a), v: 'Strength ' + E.power(a), d: (own ? '' : chance(E.odds(S, from, to, a)) + '. ') + (left ? left + ' stay behind' : names[from] + ' is left empty'),
+      go: function () { if (own) { E.move(S, from, to, a); save(); cur = to; mapView(); } else attack(from, to, a.slice()); } }];
+    [0, 1, 2].forEach(function (k) {
+      if (!rd[k]) return;
+      items.push({ l: E.UNITS[k].plural, d: 'Left and right to change', v: '◀ ' + a[k] + ' of ' + rd[k] + ' ▶', left: function () { a[k] = Math.max(0, a[k] - 1); show(P.idx); }, right: function () { a[k] = Math.min(rd[k], a[k] + 1); show(P.idx); }, go: function () { a[k] = a[k] === rd[k] ? 0 : rd[k]; show(P.idx); } });
+    });
+    setPanel({ card: townHtml(to), items: items, idx: idx, onBack: back, arrow: [from, to], sel: to });
+  }
+  show(0);
+}
+function recruitMenu(i, idx) {
+  var t = S.t[i], inc = E.income(S, 0);
+  setPanel({ card: townHtml(i), idx: idx, onBack: function () { townMenu(i); }, hint: '<b>OK</b> recruit one &nbsp; <b>Back</b> done. They can move next turn.', items: E.UNITS.map(function (u, k) {
+    var why = E.canRecruit(S, 0, i, k), eats = u.food ? 'Eats ' + u.food + ' food a turn.' : 'Burns ' + u.fuel + ' fuel a turn.';
+    if (!why && u.food && S.f[0].res[1] + inc[1] - u.food < 0) eats = '<b>You would run out of food next turn.</b>';
+    return { l: u.name + ', strength ' + u.pow, d: why ? why + '. ' + u.d : u.d + ' ' + eats, v: price(E.unitCost(S, 0, k)).replace(', ', '<br>'), dis: !!why, go: function () { E.recruit(S, 0, i, k); save(); recruitMenu(i, P.idx); } };
+  }) });
+}
+function buildMenu(i, idx) {
+  setPanel({ card: '', max: 6, idx: idx, onBack: function () { townMenu(i); }, items: E.BKEYS.map(function (b) {
+    var B = E.BUILD[b], why = E.canBuild(S, 0, i, b);
+    return { l: B.name, d: B.d + (why ? '. ' + why + '.' : ''), v: price(B.cost).replace(', ', '<br>'), dis: !!why, go: function () { E.build(S, 0, i, b); save(); townMenu(i); } };
+  }) });
+}
+
+/* ---------- battles ---------- */
+function losses(l) { var r = []; l.forEach(function (n, k) { if (n) r.push(n + ' ' + (n > 1 ? E.UNITS[k].plural : E.UNITS[k].name)); }); return r.length ? r.join(', ') : 'nobody'; }
+var LINES = { // yours, theirs
+  '02': 'You hit them before they get around you.', '10': 'They charge straight into your line.', '21': 'You go around while they dig in.',
+  '01': 'You charge into a wall of pads.', '12': 'They slip around your line.', '20': 'They catch you in the open.',
+  '00': 'Both sides charge. It is ugly.', '11': 'Both sides dig in and trade shots.', '22': 'Both sides circle and clash in the ditch.' };
+function battle(B) { // resolves when the fight is over
+  return new Promise(function (res) {
+    var foe = E.foeSide(B), me = 1 - foe, big = me === 0 ? 'Attack' : 'Defend', txt = me === 0 ? 'Break them within five rounds, or fall back.' : 'Hold for five rounds, or break them first.', shake = '', lock = false;
+    var m = { cols: 5, items: [], idx: 0, onBack: function () { } };
+    function side(s, cls) {
+      var f = s ? B.def : B.att, a = B.a[s], p = E.power(a);
+      return '<div class="side ' + cls + (shake === s ? ' shake' : '') + '" style="background:' + (f < 0 ? '#93a79f' : COL[f]) + '"><h2>' + (s === me ? 'You' : E.fname(S, f)) + '</h2><h3>' + (B.rattled[s] ? 'Rattled, 25% weaker' : s === 1 && B.bonus ? '+' + Math.round(B.bonus * 100) + '% defence' : '') + '</h3>' +
+        '<div class="bar"><i style="width:' + Math.min(100, p / (B.start[s] || 1) * 100) + '%"></i></div>' +
+        [0, 1, 2].map(function (k) { return B.orig[s][k] ? '<div class="u' + (a[k] ? '' : ' gone') + '">' + UI[k] + a[k] + '<small>' + (a[k] === 1 ? E.UNITS[k].name : E.UNITS[k].plural) + '</small></div>' : ''; }).join('') + '</div>';
+    }
+    m.draw = function () {
+      var read = B.done || !B.read ? '' : '<div class="read"><h4>What they might do</h4>' + E.TACTICS.map(function (t, k) { var p = Math.round(B.read[k] * 100); return '<div><span>' + t.name + '</span><u><i style="width:' + p + '%"></i></u><em>' + p + '%</em></div>'; }).join('') + '</div>';
+      return '<div class="fight">' + side(me, 'L') + side(foe, 'R') + '<div class="mid"><div class="rd">' + names[B.to] + (B.done ? '' : ', round ' + B.round + ' of ' + B.max) + '</div><div class="big">' + big + '</div><div class="t">' + txt + '</div>' + read + '</div>' +
+        '<div class="cols cards">' + m.items.map(function (it, k) { return rowHtml(it, k === m.idx && !lock); }).join('') + '</div><div class="foot"><span class="hk">Left and right</span> pick, <span class="hk">OK</span> commit</div></div>';
+    };
+    function items() {
+      if (B.done) { m.cols = 5; m.idx = 0; m.items = [{ l: 'Continue', go: end }]; m.onBack = end; return; }
+      var a = B.a[me], p = E.power(a) || 1;
+      m.items = E.TACTICS.map(function (t, k) {
+        var u = [2, 1, 0][k], plus = Math.round(30 * a[u] * E.UNITS[u].pow / p), again = B.last[me] === k && !(S.perks.indexOf('lines') >= 0);
+        return { l: t.name, d: 'Beats ' + E.TACTICS[t.beats].name + '. Loses to ' + E.TACTICS.filter(function (x) { return x.beats === k; })[0].name + '.' + (plus ? '<br><b>+' + plus + '%</b> from your ' + E.UNITS[u].plural : '') + (again ? '<br><b>−20%</b> used last round' : ''), go: function () { go(k); } };
+      });
+      var can = a[1] > 0 && !B.duel;
+      m.items.push({ l: 'Drop the gloves', dis: !can, d: B.duel ? 'Done already this battle' : !a[1] ? 'You need an Enforcer here' : 'One on one. Loser is rattled, 25% weaker.<br><b>' + Math.round(E.duelOdds(B, me) * 100) + '%</b> to win. Free action.', go: scrap });
+      m.items.push(me === 0 ? { l: 'Fall back', d: 'Give up the attack and bring most of them home', go: function () { E.retreat(S, B); after('You fall back', 'The attack is called off.'); } } : { l: 'Let them fight', d: 'Your captains finish it without you', go: function () { E.auto(S, B); after(null, 'Your captains made the calls.'); } });
+    }
+    function after(b, t) {
+      if (B.done) {
+        var won = (B.done === 'att' ? 0 : 1) === me; big = b || (won ? (me === 0 ? names[B.to] + ' is yours' : names[B.to] + ' holds') : me === 0 ? 'Attack failed' : names[B.to] + ' is lost');
+        txt = t + (B.wrecked ? '<br>' + B.wrecked + ' was destroyed in the fighting.' : '') + (B.loot && won ? '<br>You found their stores: ' + (price(B.loot) || 'empty shelves') + '.' : '') + (B.killed > 0 ? '<br><b>' + E.fname(S, B.killed) + ' are finished.</b>' : '') + (won && S.perks.indexOf('loot') >= 0 ? '<br>Pickers bring in 8 scrap.' : '');
+        (won ? snd.win : snd.lose)();
+      } else { big = b; txt = t; }
+      items(); draw();
+    }
+    function go(k) {
+      if (lock) return; var r = E.fight(S, B, k), mt = r.t[me], ft = r.t[foe];
+      snd.hit(); shake = r.won === me ? foe : r.won < 0 ? me : me;
+      after(E.TACTICS[mt].name + ' vs ' + E.TACTICS[ft].name, (r.won === me ? '<b class="up">' : r.won < 0 ? '<b>' : '<b class="dn">') + LINES['' + mt + ft] + '</b><br>You lost ' + losses(r.lost[me]) + '. They lost ' + losses(r.lost[foe]) + '.'); shake = '';
+    }
+    function scrap() { var r = E.duel(S, B, me); snd.hit(); after(r.win ? 'Your guy wins' : 'Your guy goes down', r.win ? '<b class="up">They are rattled for the rest of the battle.</b>' : '<b class="dn">Your side is rattled for the rest of the battle.</b>'); m.idx = B.done ? 0 : 0; draw(); }
+    function end() { closeModal(m); res(); }
+    items(); openModal(m);
+  });
+}
+async function attack(from, to, army) {
+  var B = E.startBattle(S, from, to, army); busy = true;
+  if (!B.done) { snd.horn(); await battle(B); } else snd.win();
+  busy = false; cur = B.done === 'att' ? to : from; save(); mapView(); await between();
+}
+
+/* ---------- between orders: perks, win, loss ---------- */
+async function between() {
+  if (S.over) return finale();
+  while (E.makeOffer(S)) {
+    snd.win(); var o = S.offer; save();
+    var k = await ask('Word is spreading', 'You have ' + S.renown + ' renown. Pick something your people are known for.', o.map(function (p) { return { l: E.PERKS[p].name, d: E.PERKS[p].d }; }), { cols: 3 });
+    E.takePerk(S, o[k]); save(); mapView();
+  }
+}
+async function finale() {
+  var w = S.over.win, st = S.stats; (w ? snd.horn : snd.lose)(); save();
+  var items = [{ l: 'Back to title' }]; if (w) items.push({ l: 'Keep playing', d: 'No goal, no end. Just the province.' });
+  var k = await ask(w ? 'Alberta is yours' : 'The ice goes quiet', '<p>' + S.over.why + '</p><p>' + S.turn + ' turns on ' + E.DIFF[S.diff].name + '. ' + st.won + ' battles won, ' + st.lost + ' lost, ' + st.taken + ' towns taken.</p>', items);
+  if (k === 1) { S.endless = true; S.over = null; save(); mapView(); await between(); } else { put('slot' + slot, ''); S = null; title(); }
+}
+
+/* ---------- the rest of the turn ---------- */
+function wait(ms) { return new Promise(function (r) { var t = 0, h = setInterval(function () { t += 40; if (t >= ms || skip) { clearInterval(h); r(); } }, 40); }); }
+function banner(t, c) { var b = $('banner'); b.style.display = t ? 'block' : 'none'; b.innerHTML = t || ''; b.style.background = c || ''; }
+async function endTurn() {
+  busy = true; skip = false; mapView(); $('hint').innerHTML = '<b>OK</b> skip ahead';
+  var was = S.turn, dawn = null, slow = opt.fast ? 0.35 : 1;
+  for (var st of E.endTurn(S)) {
+    if (st.type === 'turn') { banner(S.f[st.f].name, COL[st.f]); if (!skip) await wait(420 * slow); }
+    else if (st.type === 'took') {
+      hot = { i: st.i, c: '#fff' }; banner(S.f[st.f].name + ' take ' + names[st.i] + (st.from === 0 ? ' from you' : ''), COL[st.f]); draw(); if (!skip || st.from === 0) { skip = false; await wait(260 * slow); } hot = null; draw(); if (!skip) await wait(620 * slow);
+    } else if (st.type === 'battle') {
+      var B = st.B; skip = false; banner(''); cur = B.to; draw(); snd.horn();
+      var k = await ask(names[B.to] + ' is under attack', '<p>' + E.fname(S, B.att) + ' are coming from ' + names[B.from] + '.</p><p>Their strength: <b>' + E.power(B.a[0]) + '</b>. Yours: <b>' + E.power(B.a[1]) + '</b>' + (B.bonus ? ', plus ' + Math.round(B.bonus * 100) + '% for defending' : '') + '.</p>', [{ l: 'Lead the defence' }, { l: 'Let your captains handle it' }]);
+      if (k === 0) await battle(B); else { E.auto(S, B); var held = B.done === 'def'; (held ? snd.win : snd.lose)(); await tell(held ? names[B.to] + ' holds' : names[B.to] + ' is lost', held ? 'Your captains sent them home.' : 'Your captains did what they could.'); }
+      draw();
+    } else dawn = st;
+  }
+  banner(''); busy = false; skip = false;
+  if (E.owned(S, 0).length && S.t[cur].o !== 0) cur = E.owned(S, 0)[0];
+  save(); mapView();
+  if (S.over) return finale();
+  var news = S.log.filter(function (l) { return l.t === was && l.w > 0; }).slice(-5), sea = E.season(S);
+  if (news.length || dawn.notes.length || dawn.season) {
+    await tell(dawn.season ? sea.name + ' is here' : 'Turn ' + S.turn, (dawn.season ? '<p>' + sea.d + '</p>' : '') + dawn.notes.map(function (n) { return '<p class="dn"><b>' + n + '.</b></p>'; }).join('') + news.map(function (l) { return '<div class="ev">' + l.x + '</div>'; }).join(''));
+  }
+  await between(); if (S && S.event !== null) await event();
+}
+async function event() {
+  var e = E.EVENTS[S.event], k = await ask(e.n, e.x, e.c.map(function (c) { var b = E.eventBlock(S, c); return { l: c.l, d: c.d + (b ? '. ' + b + '.' : ''), dis: !!b }; }), { idx: Math.max(0, e.c.findIndex(function (c) { return !E.eventBlock(S, c); })) });
+  var r = E.answerEvent(S, k); save(); mapView(); await tell(e.n, r); await between();
+}
+
+/* ---------- command menu ---------- */
+async function command() {
+  mapView();
+  var idle = E.owned(S, 0).filter(function (i) { return E.count(E.ready(S, i)) && Z.nb[i].some(function (j) { return S.t[j].o !== 0; }); }).length;
+  var k = await ask('Turn ' + S.turn, idle ? idle + ' border town' + (idle > 1 ? 's have' : ' has') + ' troops that have not moved.' : 'All your border troops have their orders.', [
+    { l: 'End turn' }, { l: 'Rivals and truces' }, { l: 'Your crew', d: S.renown + ' renown' + (S.tier < E.RENOWN.length ? ', next reward at ' + E.RENOWN[S.tier] : '') }, { l: 'How to play' }, { l: 'Settings' }, { l: 'Save and quit' }], { back: 6 });
+  if (k === 0) endTurn(); else if (k === 1) rivals(0); else if (k === 2) crew(); else if (k === 3) { await help(); } else if (k === 4) settings(); else if (k === 5) { save(); S = null; title(); }
+}
+async function rivals(idx) {
+  var items = E.RIVALS.map(function (r, n) { var f = n + 1, w = E.truceBlock(S, f), T = E.truceTerms(S, f);
+    return { l: r.name, d: !S.f[f].alive ? 'Wiped out' : E.owned(S, f).length + ' towns, strength ' + E.factionPower(S, f) + '. ' + r.d + (w ? '<br>' + w : ''), v: w ? '' : T.turns + ' turn truce<br>' + T.cost + ' scrap', dis: !!w }; });
+  items.push({ l: 'Done' });
+  var k = await ask('Rivals', 'You hold ' + E.owned(S, 0).length + ' towns with strength ' + E.factionPower(S, 0) + '. During a truce, neither side can attack the other.', items, { back: 4, idx: idx || 4 });
+  if (k < 4) { E.buyTruce(S, k + 1); save(); mapView(); rivals(4); }
+}
+async function crew() { await tell('Your crew', S.perks.map(function (p) {
+  var x = E.PERKS[p]; return '<p><b>' + (x && p !== E.STARTS[S.start].perk ? x.name : 'From ' + names[E.STARTS[S.start].t]) + '.</b> ' + (p === E.STARTS[S.start].perk ? E.STARTS[S.start].d : x.d) + '</p>'; }).join('') + '<p>Earn renown by taking towns, holding off attacks and making good choices.</p>', 'Done'); }
+async function settings() {
+  var k = await ask('Settings', '', [{ l: 'Sound', v: opt.sound ? 'On' : 'Off' }, { l: 'Rival turns', v: opt.fast ? 'Fast' : 'Normal' }, { l: 'Done' }], { back: 2, idx: settings.i || 0 });
+  if (k === 0) opt.sound = opt.sound ? 0 : 1; if (k === 1) opt.fast = opt.fast ? 0 : 1; put('opt', JSON.stringify(opt)); settings.i = k; if (k < 2) await settings(); else settings.i = 0;
+}
+async function help() {
+  var pages = [
+    ['The goal', '<p>Hold <b>' + E.GOAL + ' of ' + E.TOWNS.length + ' towns</b>, or wipe out all four rivals. If a rival gets to ' + E.GOAL + ' first, you lose.</p><p>The number on each town is the strength of the army there. Stars mark home bases. Take one and you get half of what they had stored.</p>'],
+    ['Your turn', '<p>Pick a town and press <b>OK</b> to march, recruit or build. Each fighter moves once a turn, and new recruits wait until the next one.</p><p>When you are done, press <b>Back</b> and choose <b>End turn</b>.</p>'],
+    ['Supplies', '<p><b>Scrap</b> pays for troops and buildings. <b>Food</b> feeds your fighters every turn. <b>Fuel</b> is what an attack costs.</p><p>Run out of food and people leave. In <b>winter</b> food is cut in half, but the ice roads make attacks almost free. Stock up in the fall.</p>'],
+    ['Battles', '<p><b>Rush</b> beats Flank. <b>Flank</b> beats Hold. <b>Hold</b> beats Rush.</p><p>The bars show what the enemy is leaning toward. Pick the tactic that beats it. Rigs are best at Rush, Enforcers at Hold and Scrappers at Flank, and doing the same thing twice in a row is weaker.</p><p>Attackers have five rounds to break through.</p>']];
+  for (var i = 0; i < pages.length; i++) await tell(pages[i][0], pages[i][1], i < 3 ? 'Next' : 'Got it');
+}
+
+/* ---------- title and new campaign ---------- */
+var LOGO = '<div class="logo">DEAD<br><i>ICE</i></div>';
+function title() {
+  M = []; busy = false; banner('');
+  var last = +get('last') || 0, s = readSlot(last), any = [0, 1, 2].some(readSlot), items = [];
+  if (s) items.push({ l: 'Continue', d: describe(s), go: function () { load(last); } });
+  items.push({ l: 'New campaign', go: function () { pickStart(0); } });
+  if (any) items.push({ l: 'Load campaign', go: slots });
+  items.push({ l: 'How to play', go: help }, { l: 'Settings', go: settings });
+  setPanel({ top: LOGO + '<div class="lead">The power went out for good. The towns of Alberta did not. Take the province back, one frozen highway at a time.</div>', items: items, hint: '<b>Arrows</b> move &nbsp; <b>OK</b> choose', onBack: function () { if (window.Native) window.Native.exit(); } });
+}
+function describe(s) { return names[E.STARTS[s.start].t] + ', turn ' + s.turn + ', ' + E.owned(s, 0).length + ' towns, ' + E.DIFF[s.diff].name; }
+function load(n) { S = readSlot(n); if (!S) return title(); slot = n; cur = S.f[0].home; if (S.t[cur].o !== 0 && E.owned(S, 0).length) cur = E.owned(S, 0)[0]; mapView(); (async function () { await between(); if (S && S.event !== null) await event(); })(); }
+async function slots() {
+  var sv = [0, 1, 2].map(readSlot), k = await ask('Load campaign', '', sv.map(function (s, n) { return { l: 'Slot ' + (n + 1), d: s ? describe(s) : 'Empty', dis: !s }; }).concat([{ l: 'Back' }]), { back: 3, idx: sv.findIndex(Boolean) });
+  if (k < 3) load(k);
+}
+function pickStart(idx) {
+  setPanel({ top: '<div class="season" style="margin-bottom:16px"><span>Where do you start?</span></div>', max: 5, idx: idx, onBack: title, items: E.STARTS.map(function (s, k) {
+    return { l: names[s.t], d: s.d, v: s.tag, focus: function () { P.sel = s.t; }, go: function () { pickDiff(k); } };
+  }) });
+}
+async function pickDiff(st) {
+  var k = await ask('How tough are the rivals?', '', E.DIFF.map(function (d) { return { l: d.name, d: d.d }; }), { idx: 1, back: 3 }); if (k > 2) return;
+  var free = [0, 1, 2].findIndex(function (n) { return !readSlot(n); });
+  if (free < 0) { free = await ask('All three slots are full', 'Starting here replaces the campaign you pick.', [0, 1, 2].map(function (n) { return { l: 'Replace slot ' + (n + 1), d: describe(readSlot(n)) }; }).concat([{ l: 'Cancel' }]), { back: 3, idx: 3 }); if (free > 2) return; }
+  slot = free; S = E.newGame(st, k, (Date.now() ^ (Math.random() * 1e9)) | 0); cur = S.f[0].home; save(); snd.horn(); mapView();
+  if (!get('taught')) { put('taught', '1'); await help(); }
+}
+
+/* ---------- start ---------- */
+function fit() { var k = Math.min(innerWidth / 1920, innerHeight / 1080), s = $('stage').style; s.transform = 'scale(' + k + ')'; s.left = (innerWidth - 1920 * k) / 2 + 'px'; s.top = (innerHeight - 1080 * k) / 2 + 'px'; }
+window.addEventListener('resize', fit); fit();
+window._dbg = function () { return { S: S, cur: cur, P: P, M: M, busy: busy }; };
+title(); console.log('DEADICE ready');
+})();

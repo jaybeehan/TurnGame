@@ -1,0 +1,52 @@
+# Dead Ice
+
+A turn-based conquest game for Android TV, set in the ruined towns of Alberta. One player against four rivals, played entirely with the TV remote.
+
+![Map](docs/map.png)
+![Battle](docs/battle.png)
+
+## Install on your TV
+
+1. On the TV, install **Downloader** (by AFTVnews) from the Play Store.
+2. Allow it to install apps: Settings > Apps > Security & restrictions > Unknown sources. The path varies a little by brand.
+3. In Downloader, enter:
+   `https://github.com/jaybeehan/TurnGame/releases/latest/download/DeadIce.apk`
+4. Open the file and install. Dead Ice shows up with your other apps.
+
+Or from a computer with adb: `adb connect TV_IP` then `adb install -r DeadIce.apk`.
+
+New versions install over the old one and keep your saves.
+
+## Controls
+
+| Button | What it does |
+| --- | --- |
+| Arrows | Look around the map, move through menus |
+| OK | Choose, give orders |
+| Back | Go back. On the map, opens the menu with End turn |
+| Play/Pause | Opens the same menu |
+
+A gamepad works too (D-pad, A, B, Start).
+
+## How it plays
+
+- Hold 20 of 28 towns, or wipe out all four rivals.
+- Scrap pays for troops and buildings, food feeds people, fuel pays for attacks.
+- Seasons matter. Winter halves food but makes attacks nearly free.
+- Battles run up to five rounds of Rush, Hold and Flank, with a read on what the enemy is likely to do.
+- Five starting towns, three difficulty levels, three save slots, autosave after every order.
+
+## Changing things
+
+The game is plain JavaScript in `app/src/main/assets`:
+
+- `engine.js` has the rules. Towns, units, costs, events, rivals and difficulty are tables near the top.
+- `ui.js` and `style.css` are the screen.
+
+Open `app/src/main/assets/index.html` in Chrome to play on a computer: arrow keys, Enter and Esc.
+
+`node tests/sim.js` plays hundreds of campaigns to check balance. `python3 tests/ui.py out` plays the real screens with only remote keys.
+
+Every push to `main` builds the APK on GitHub, tests it on an Android TV emulator and publishes a release.
+
+The Barlow fonts are under the SIL Open Font License (`app/src/main/assets/fonts/OFL.txt`).

@@ -1,0 +1,21 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'ca.jaybeehan.deadice'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'ca.jaybeehan.deadice'
+        minSdk 23
+        targetSdk 35
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName "1.0.${versionCode}"
+    }
+    signingConfigs {
+        // Shared key kept in the repo so every build installs over the last one and saves survive.
+        // Fine for sideloading at home. Use a private key before publishing to a store.
+        home { storeFile file('home.keystore'); storePassword 'deadice'; keyAlias 'deadice'; keyPassword 'deadice' }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.home } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false }
+}
