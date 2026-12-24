@@ -19,7 +19,8 @@ adb exec-out screencap -p > tv-3-turn2.png
 adb logcat -d -s DeadIce
 date; adb shell date; adb shell pidof $P || echo 'APP IS NOT RUNNING'
 adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumed' || true
-adb logcat -d | grep -iE 'deadice|chromium|FATAL|crash|SIG|lowmem|lmkd|DEBUG' | grep -v 'I DeadIce' | tail -60 | sed 's/^/DIAG /'
+adb logcat -d -b all | grep -E 'Killing|Force stopping|has died|died|am_kill|am_crash|am_proc_died|AndroidRuntime|F DEBUG|F libc|Fatal signal|ackage.*webview|installPackage|PACKAGE_REPLACED|lowmemorykiller' | tail -60 | sed 's/^/DIAG /' || true
+adb shell dumpsys activity exit-info $P | head -30 | sed 's/^/DIAG /'
 adb logcat -d -s DeadIce | grep -q 'font true'
 adb logcat -d -s DeadIce | grep -q 'saved turn 2'
 adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 8
