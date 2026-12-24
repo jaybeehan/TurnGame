@@ -78,6 +78,8 @@ b{font-weight:700}
 .cards{position:absolute;left:48px;right:48px;top:680px;grid-template-columns:repeat(5,1fr)}
 .cards .row{min-height:300px}.cards .row .l{font-size:58px}.cards .row .d{font-size:27px;margin-top:8px}
 .fight .foot{position:absolute;left:52px;bottom:40px}
+#watch{position:absolute;left:0;right:0;bottom:0;height:64px;padding:0 48px;background:#ffc72c;color:#12201f;font:800 34px/64px C;display:none;justify-content:space-between;white-space:nowrap}
+#watch span{font-weight:600}
 .shake{animation:sh .3s}
 @keyframes sh{0%,100%{transform:translateX(0)}25%{transform:translateX(-14px)}60%{transform:translateX(12px)}}
 .up{color:var(--good)}.dn{color:var(--bad)}

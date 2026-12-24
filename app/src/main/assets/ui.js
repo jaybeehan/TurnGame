@@ -12,7 +12,7 @@ var mem = {};
 function put(k, v) { mem[k] = v; try { if (window.Native) window.Native.save(k, v); else localStorage.setItem('deadice.' + k, v); } catch (e) { } }
 function get(k) { try { var v = window.Native ? window.Native.load(k) : localStorage.getItem('deadice.' + k); return v || mem[k] || ''; } catch (e) { return mem[k] || ''; } }
 function readSlot(n) { try { var s = JSON.parse(get('slot' + n)); return s && s.v === 1 ? s : null; } catch (e) { return null; } }
-function save() { if (S) { put('slot' + slot, JSON.stringify(S)); put('last', String(slot)); console.log('DEADICE saved turn ' + S.turn); } }
+function save() { if (S && !window._watching) { put('slot' + slot, JSON.stringify(S)); put('last', String(slot)); console.log('DEADICE saved turn ' + S.turn); } }
 var opt = { sound: 1, fast: 0 };
 try { var o0 = JSON.parse(get('opt') || '{}'); for (var ok in o0) opt[ok] = o0[ok]; } catch (e) { }
 
@@ -146,7 +146,8 @@ function tell(title, text, label) { return ask(title, text, [{ l: label || 'Cont
 
 /* ---------- input ---------- */
 var stepKeys = { up: -1, down: 1, left: -1, right: 1 };
-window.tv = function (k) {
+window.tv = function (k) { return window._watching ? window._watchKey(k) : press(k); };
+function press(k) {
   var m = M[M.length - 1];
   if (busy && !m) { if (k === 'ok') skip = true; return true; }
   if (!m && P && P.map) { mapKey(k); return true; }
@@ -163,7 +164,7 @@ window.tv = function (k) {
   if (n < 0 || n >= L.items.length) { if (L.cols) return true; n = (n + L.items.length) % L.items.length; }
   if (n !== L.idx) { L.idx = n; snd.tick(); focusItem(L); draw(); }
   return true;
-};
+}
 function neighbour(i, k) {
   var a = Z.pts[i], v = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[k], b = -1, bs = 1e9;
   Z.pts.forEach(function (p, j) {
@@ -247,7 +248,7 @@ var LINES = { // yours, theirs
 function battle(B) { // resolves when the fight is over
   return new Promise(function (res) {
     var foe = E.foeSide(B), me = 1 - foe, big = me === 0 ? 'Attack' : 'Defend', txt = me === 0 ? 'Break them within five rounds, or fall back.' : 'Hold for five rounds, or break them first.', shake = '', lock = false;
-    var m = { cols: 5, items: [], idx: 0, onBack: function () { } };
+    var m = { battle: B, cols: 5, items: [], idx: 0, onBack: function () { } };
     function side(s, cls) {
       var f = s ? B.def : B.att, a = B.a[s], p = E.power(a);
       return '<div class="side ' + cls + (shake === s ? ' shake' : '') + '" style="background:' + (f < 0 ? '#93a79f' : COL[f]) + '"><h2>' + (s === me ? 'You' : E.fname(S, f)) + '</h2><h3>' + (B.rattled[s] ? 'Rattled, 25% weaker' : s === 1 && B.bonus ? '+' + Math.round(B.bonus * 100) + '% defence' : '') + '</h3>' +
@@ -307,7 +308,7 @@ async function finale() {
   var w = S.over.win, st = S.stats; (w ? snd.horn : snd.lose)(); save();
   var items = [{ l: 'Back to title' }]; if (w) items.push({ l: 'Keep playing', d: 'No goal, no end. Just the province.' });
   var k = await ask(w ? 'Alberta is yours' : 'The ice goes quiet', '<p>' + S.over.why + '</p><p>' + S.turn + ' turns on ' + E.DIFF[S.diff].name + '. ' + st.won + ' battles won, ' + st.lost + ' lost, ' + st.taken + ' towns taken.</p>', items);
-  if (k === 1) { S.endless = true; S.over = null; save(); mapView(); await between(); } else { put('slot' + slot, ''); S = null; title(); }
+  if (k === 1) { S.endless = true; S.over = null; save(); mapView(); await between(); } else { if (!window._watching) put('slot' + slot, ''); S = null; title(); }
 }
 
 /* ---------- the rest of the turn ---------- */
@@ -381,7 +382,7 @@ function title() {
   if (s) items.push({ l: 'Continue', d: describe(s), go: function () { load(last); } });
   items.push({ l: 'New campaign', go: function () { pickStart(0); } });
   if (any) items.push({ l: 'Load campaign', go: slots });
-  items.push({ l: 'How to play', go: help }, { l: 'Settings', go: settings });
+  items.push({ l: 'Watch a game', go: function () { window._watchStart(); } }, { l: 'How to play', go: help }, { l: 'Settings', go: settings });
   setPanel({ top: LOGO + '<div class="lead">The power went out for good. The towns of Alberta did not. Take the province back, one frozen highway at a time.</div>', items: items, hint: '<b>Arrows</b> move &nbsp; <b>OK</b> choose', onBack: function () { if (window.Native) window.Native.exit(); } });
 }
 function describe(s) { return names[E.STARTS[s.start].t] + ', turn ' + s.turn + ', ' + E.owned(s, 0).length + ' towns, ' + E.DIFF[s.diff].name; }
@@ -406,6 +407,9 @@ async function pickDiff(st) {
 /* ---------- start ---------- */
 function fit() { var k = Math.min(innerWidth / 1920, innerHeight / 1080), s = $('stage').style; s.transform = 'scale(' + k + ')'; s.left = (innerWidth - 1920 * k) / 2 + 'px'; s.top = (innerHeight - 1080 * k) / 2 + 'px'; }
 window.addEventListener('resize', fit); fit();
+window._press = press;
+window._newGame = function (st, k) { M = []; busy = false; S = E.newGame(st, k, (Date.now() ^ (Math.random() * 1e9)) | 0); cur = S.f[0].home; mapView(); };
+window._title = function () { S = null; title(); };
 window._dbg = function () { return { S: S, cur: cur, P: P, M: M, busy: busy }; };
 title(); console.log('DEADICE ready'); setTimeout(function () { console.log('DEADICE timers ok'); }, 500);
 if (document.fonts) document.fonts.ready.then(function () { var b = $('stage').getBoundingClientRect(); console.log('DEADICE screen ' + innerWidth + 'x' + innerHeight + ' stage ' + Math.round(b.width) + 'x' + Math.round(b.height) + ' font ' + document.fonts.check('800 20px C')); });
