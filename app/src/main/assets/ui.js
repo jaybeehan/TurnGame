@@ -12,7 +12,7 @@ var mem = {};
 function put(k, v) { mem[k] = v; try { if (window.Native) window.Native.save(k, v); else localStorage.setItem('deadice.' + k, v); } catch (e) { } }
 function get(k) { try { var v = window.Native ? window.Native.load(k) : localStorage.getItem('deadice.' + k); return v || mem[k] || ''; } catch (e) { return mem[k] || ''; } }
 function readSlot(n) { try { var s = JSON.parse(get('slot' + n)); return s && s.v === 1 ? s : null; } catch (e) { return null; } }
-function save() { if (S) { put('slot' + slot, JSON.stringify(S)); put('last', String(slot)); } }
+function save() { if (S) { put('slot' + slot, JSON.stringify(S)); put('last', String(slot)); console.log('DEADICE saved turn ' + S.turn); } }
 var opt = { sound: 1, fast: 0 };
 try { var o0 = JSON.parse(get('opt') || '{}'); for (var ok in o0) opt[ok] = o0[ok]; } catch (e) { }
 
@@ -384,7 +384,7 @@ function title() {
   setPanel({ top: LOGO + '<div class="lead">The power went out for good. The towns of Alberta did not. Take the province back, one frozen highway at a time.</div>', items: items, hint: '<b>Arrows</b> move &nbsp; <b>OK</b> choose', onBack: function () { if (window.Native) window.Native.exit(); } });
 }
 function describe(s) { return names[E.STARTS[s.start].t] + ', turn ' + s.turn + ', ' + E.owned(s, 0).length + ' towns, ' + E.DIFF[s.diff].name; }
-function load(n) { S = readSlot(n); if (!S) return title(); slot = n; cur = S.f[0].home; if (S.t[cur].o !== 0 && E.owned(S, 0).length) cur = E.owned(S, 0)[0]; mapView(); (async function () { await between(); if (S && S.event !== null) await event(); })(); }
+function load(n) { S = readSlot(n); if (!S) return title(); slot = n; console.log('DEADICE loaded turn ' + S.turn); cur = S.f[0].home; if (S.t[cur].o !== 0 && E.owned(S, 0).length) cur = E.owned(S, 0)[0]; mapView(); (async function () { await between(); if (S && S.event !== null) await event(); })(); }
 async function slots() {
   var sv = [0, 1, 2].map(readSlot), k = await ask('Load campaign', '', sv.map(function (s, n) { return { l: 'Slot ' + (n + 1), d: s ? describe(s) : 'Empty', dis: !s }; }).concat([{ l: 'Back' }]), { back: 3, idx: sv.findIndex(Boolean) });
   if (k < 3) load(k);
@@ -407,4 +407,5 @@ function fit() { var k = Math.min(innerWidth / 1920, innerHeight / 1080), s = $(
 window.addEventListener('resize', fit); fit();
 window._dbg = function () { return { S: S, cur: cur, P: P, M: M, busy: busy }; };
 title(); console.log('DEADICE ready');
+if (document.fonts) document.fonts.ready.then(function () { var b = $('stage').getBoundingClientRect(); console.log('DEADICE screen ' + innerWidth + 'x' + innerHeight + ' stage ' + Math.round(b.width) + 'x' + Math.round(b.height) + ' font ' + document.fonts.check('800 20px C')); });
 })();
