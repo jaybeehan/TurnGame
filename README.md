@@ -49,7 +49,7 @@ Open `app/src/main/assets/index.html` in Chrome to play on a computer: arrow key
 
 Choose **Watch a game** on the title screen, or open `index.html?watch`, to see it play itself. Watching never touches your saves.
 
-`python3 tests/play.py out` plays 10 full campaigns through the real screens and reports problems. `node tests/sim.js` plays hundreds of campaigns to check balance. `python3 tests/ui.py out` plays the real screens with only remote keys.
+`python3 tests/play.py out` plays 35 full campaigns (or pass game numbers) through the real screens and reports problems. `node tests/sim.js` plays hundreds of campaigns to check balance. `python3 tests/ui.py out` plays the real screens with only remote keys.
 
 Every push to `main` builds the APK on GitHub, tests it on an Android TV emulator and publishes a release.
 

@@ -38,6 +38,7 @@ function decide(S) {
     }
   }
   if (r[1] > 60 && inc[1] > 0 && r[2] < 14 && E.canPay(S, 0, E.TRADES[0].give)) return { menu: ['Trade', 0, 'Done'], a: 'trade', k: 0, say: 'Trading spare food for fuel' };
+  if (r[1] > 70 && inc[1] >= 0 && r[0] < 30 && E.canPay(S, 0, E.TRADES[1].give)) return { menu: ['Trade'], a: 'trade', k: 1, say: 'Trading spare food for scrap' };
   return { end: true, say: 'Nothing left to do. Ending the turn' };
 }
 window._decide = function (S, reset) { if (reset) tried = {}; var p = decide(S); if (p.key) tried[p.key] = 1; return p; };
@@ -56,7 +57,7 @@ function step() {
     if (m.want === undefined || m.want >= m.items.length || m.items[m.want].dis) {
       if (m.draw && m.items.length > 1) { var b = m.battle; m.want = E.bestTactic(S, b, 1 - E.foeSide(b)); say('Reading the enemy, then picking ' + E.TACTICS[m.want].name); }
       else if (/^Turn/.test(m.title || '') && m.items.length > 3) m.want = plan && plan.menu ? 2 : 0;
-      else if (m.title === 'Trade') { m.want = plan && plan.menu ? 0 : 4; plan = null; }
+      else if (m.title === 'Trade') { m.want = plan && plan.menu ? plan.k : 4; plan = null; }
       else m.want = m.items.length > 1 && !/under attack|yours/.test(m.title) ? open[Math.floor(Math.random() * open.length)] : open[0];
       return m.fresh ? 1.5 : (m.fresh = 1, 3);
     }
@@ -86,6 +87,7 @@ window._watchKey = function (k) {
   else if (k === 'left' || k === 'right') { sp = Math.max(0, Math.min(SP.length - 1, sp + (k === 'left' ? -1 : 1))); bar(); }
   return true;
 };
+window._step = step; window._watchSay = function (t) { bar(); say(t); }; // used by the video recorder
 window._stopWatch = function () { location.replace(location.href.split('?')[0]); }; // a clean restart, whatever was on screen
 if (/[?&]watch/.test(location.search)) window._watchStart();
 })();

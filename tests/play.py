@@ -7,12 +7,14 @@ url = pathlib.Path(__file__).resolve().parent.parent.joinpath('app/src/main/asse
 # start, difficulty, attack threshold, battle style, uses truces, likes building
 GAMES = [(1,1,1.25,'read',0,1),(0,1,1.25,'read',1,1),(2,1,1.1,'read',0,0),(3,1,1.6,'read',1,1),(4,1,1.25,'read',0,1),
          (1,0,1.25,'random',0,1),(0,2,1.25,'read',1,1),(1,2,1.25,'read',0,1),(3,2,1.4,'auto',1,1),(4,0,1.7,'random',0,0)]
+rg = random.Random(99)  # games 11-35: a wider mix of starts, levels and habits
+for n in range(25): GAMES.append((n % 5, [1, 1, 2, 0, 1][(n + n // 5) % 5], rg.choice([1.0, 1.15, 1.25, 1.4, 1.7]), rg.choice(['read', 'read', 'read', 'random', 'auto', 'duel']), rg.randint(0, 1), rg.choice([1, 1, 1, 0])))
 pick = [int(x) for x in sys.argv[2:]] or range(len(GAMES))
 JS = """()=>{const d=_dbg(),S=d.S,E=Engine,m=d.M[d.M.length-1],o={busy:d.busy,cur:d.cur,modal:m?{t:m.title||'BATTLE',n:m.items.map(i=>[i.l,!!i.dis]),idx:m.idx,cols:m.cols||0}:null,
  map:!!(d.P&&d.P.map),items:d.P?d.P.items.map(i=>[i.l,!!i.dis]):[],idx:d.P?d.P.idx:0,turn:S?S.turn:-1};
  if(S){o.res=S.f[0].res;o.inc=E.income(S,0);o.own=S.f.map((f,k)=>E.owned(S,k).length);o.over=S.over;o.perks=S.perks;o.renown=S.renown;o.stats=S.stats;o.event=S.event}return o}"""
 PLAN = """([thr,bld])=>{const S=_dbg().S,E=Engine,Z=E.MAP;let best=null;
- for(const i of E.owned(S,0)){const a=E.ready(S,i);if(a[0]>0&&E.count(a)>1&&E.count(a)===E.count(S.t[i].a))a[0]--;if(!E.count(a))continue;for(const j of Z.nb[i]){if(S.t[j].o===0||E.canAttack(S,0,j))continue;const q=E.odds(S,i,j,a);if(q<thr)continue;const v=Math.min(q,3)+(E.slots(j)>2?1:0)+(S.t[j].o>0?.7:0);if(!best||v>best.v)best={k:'attack',i,j,v}}}
+ for(const i of E.owned(S,0)){const a=E.ready(S,i);if(a[0]>0&&E.count(a)>1&&E.count(a)===E.count(S.t[i].a))a[0]--;if(!E.count(a))continue;for(const j of Z.nb[i]){if(S.t[j].o===0||E.canAttack(S,0,j))continue;const q=E.odds(S,i,j,a);if(q<thr)continue;const v=Math.min(q,3)+(E.slots(j)>2?1:0)+(S.t[j].o>0?.7:0);if(!best||v>best.v)best={k:'attack',i,j,v,q}}}
  if(best)return best;const inc=E.income(S,0),r=S.f[0].res,mine=E.owned(S,0);
  if(bld)for(const i of mine){if(S.t[i].b.length>=E.slots(i))continue;const w=inc[1]<4?'farm':inc[2]<4?'still':!mine.some(j=>S.t[j].b.includes('garage'))&&S.turn>5?'garage':'scrap';if(!E.canBuild(S,0,i,w))return {k:'build',i,w:E.BUILD[w].name}}
  const front=mine.filter(i=>Z.nb[i].some(j=>S.t[j].o!==0)).sort((a,b)=>E.power(S.t[b].a)-E.power(S.t[a].a));
@@ -29,7 +31,7 @@ with sync_playwright() as p:
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.add_init_script(f"let s={g*991+7};Math.random=()=>{{s=(s*16807)%2147483647;return s/2147483647}};Date.now=()=>{g}*1e6;try{{localStorage.setItem('deadice.opt','{{\"sound\":0,\"fast\":1}}')}}catch(e){{}}")
         pg.goto(url); pg.wait_for_timeout(150)
-        keys = 0; issues = collections.Counter(); rows = []; tac = collections.Counter(); bt = collections.Counter(); quiet = 0
+        fun = dict(odds=[], rounds=[], wins=0, events=0, falls=0); rnds = 0; keys = 0; issues = collections.Counter(); rows = []; tac = collections.Counter(); bt = collections.Counter(); quiet = 0
         def key(k, n=1):
             global keys
             for _ in range(n): pg.keyboard.press(k); keys += 1
@@ -53,14 +55,17 @@ with sync_playwright() as p:
                 if t in ('Alberta is yours', 'The ice goes quiet'): end = s; pg.screenshot(path=f'{out}/g{g}_end.png'); break
                 if t == 'BATTLE':
                     lab = [x[0] for x in m['n']]
-                    if lab == ['Continue']: key('Enter'); continue
+                    if lab == ['Continue']: fun['rounds'].append(rnds); rnds = 0; key('Enter'); continue
+                    if style == 'duel' and not m['n'][3][1]: k = 3; key('ArrowRight', max(0, k - m['idx'])); key('Enter'); continue
+                    rnds += 1
                     bars = [int(x.rstrip('%')) for x in pg.eval_on_selector_all('.read em', 'e=>e.map(x=>x.textContent)')]
-                    top = bars.index(max(bars)); k = {0: 1, 1: 2, 2: 0}[top] if style == 'read' else rng.randint(0, 2)
+                    top = bars.index(max(bars)); k = {0: 1, 1: 2, 2: 0}[top] if style in ('read', 'duel') else rng.randint(0, 2)
                     key('ArrowRight' if k >= m['idx'] else 'ArrowLeft', abs(k - m['idx'])); key('Enter')
                     big = pg.text_content('.mid .big'); txt = pg.inner_html('.mid .t')
                     tac['win' if 'class="up"' in txt else 'lose' if 'class="dn"' in txt else 'even'] += 1
                     continue
                 if 'under attack' in t: bt['defences'] += 1; key('ArrowDown', 1 if style == 'auto' else 0); key('Enter'); continue
+                if s['event'] is not None and len(ok) and len(m['n']) > 1: fun['events'] += 1
                 if not ok: issues['window with nothing to choose: ' + t] += 1; break
                 k = rng.choice(ok) if len(ok) > 1 else ok[0]
                 key('ArrowRight' if m['cols'] else 'ArrowDown', (k - m['idx']) % len(m['n'])) if not m['cols'] or k >= m['idx'] else key('ArrowLeft', m['idx'] - k); key('Enter'); continue
@@ -81,7 +86,7 @@ with sync_playwright() as p:
             if pl['k'] == 'end' or acts > 60: key('Escape'); key('Enter'); continue
             goto(pl['i']); key('Enter'); acts += 1; name = lambda i: pg.evaluate('i=>Engine.TOWNS[i][0]', i)
             if pl['k'] == 'attack':
-                bt['attacks'] += 1
+                bt['attacks'] += 1; fun['odds'].append(round(pl['q'], 2))
                 if not (choose('March or attack') and choose('Attack ' + name(pl['j'])) and choose('Attack')): key('Escape', 3)
             elif pl['k'] == 'march': choose('March or attack') and choose('March to ' + name(pl['j'])) and choose('March'); key('Escape', 0)
             elif pl['k'] == 'build':
@@ -94,6 +99,9 @@ with sync_playwright() as p:
         print(f"\nGAME {g+1}: {['Lacombe','Grande Prairie','Medicine Hat','Banff','Cold Lake'][st]}, {['Easy','Normal','Hard'][diff]}, {style} battles -> {'WON' if w and w['win'] else 'LOST: '+w['why'] if w else 'UNFINISHED'} on turn {e['turn']}")
         print('  keys', keys, '| per turn', round(keys / max(1, e['turn'])), '| quiet turns', quiet, '| rounds', dict(tac), '|', dict(bt), '| perks', len(e.get('perks', [])) - 1, '| renown', e.get('renown'))
         for r in rows[::5]: print('  t%-3d towns %s stores %s income %s orders %d' % (r['turn'], r['own'], r['res'], r['inc'], r['acts']))
+        lead = [0 if r['own'][0] >= max(r['own'][1:]) else 1 for r in rows]; hit = next((r['turn'] for r in rows if r['own'][0] >= 13), None)
+        print('FUN ' + json.dumps(dict(g=g+1, start=st, diff=diff, thr=thr, style=style, build=bld, truce=tr, won=bool(w and w['win']), turns=e['turn'], keys=keys, quiet=quiet, attacks=bt['attacks'], defences=bt['defences'], swaps=sum(a != b for a, b in zip(lead, lead[1:])), drag=(e['turn'] - hit) if hit else None, odds=fun['odds'], rounds=fun['rounds'], events=fun['events'], perks=len(e.get('perks', [])) - 1, stores=e.get('res'))))
+        sys.stdout.flush()
         if errs: print('  SCRIPT ERRORS', errs)
         for k, v in issues.items(): print('  ISSUE x%d %s' % (v, k))
         bad += len(errs) + len(issues); pg.context.close()

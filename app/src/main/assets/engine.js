@@ -106,9 +106,9 @@ var SEASONS = [
   { name: 'Winter', d: 'Ice roads. Attacks cost 1 fuel, but food is cut in half.', atk: 1, food: 0.5 }
 ];
 var DIFF = [
-  { name: 'Easy', d: 'Rivals grow slowly and mostly leave you alone', inc: 0.75, hate: 0.45, start: 0, bonus: 14, grace: 9, grow: 0.002 },
-  { name: 'Normal', d: 'A fair fight', inc: 0.92, hate: 0.2, start: 2, bonus: 6, grace: 7, grow: 0.01 },
-  { name: 'Hard', d: 'Rivals grow fast and come looking for you', inc: 1, hate: 0, start: 3, bonus: 0, grace: 5, grow: 0.01 }
+  { name: 'Easy', d: 'Rivals grow slowly and mostly leave you alone', inc: 0.85, hate: 0.4, start: 0, bonus: 14, grace: 9, grow: 0.002 },
+  { name: 'Normal', d: 'A fair fight', inc: 1, hate: 0.2, start: 2, bonus: 6, grace: 7, grow: 0.01 },
+  { name: 'Hard', d: 'Rivals grow fast and come looking for you', inc: 1.25, hate: 0, start: 3, bonus: 0, grace: 5, grow: 0.01 }
 ];
 var RIVALS = [
   { name: 'Refinery Kings', short: 'Kings', home: 10, nerve: 1.35, w: [3, 1, 1], d: 'They like to Rush.' },
@@ -140,12 +140,13 @@ var PERKS = {
   home: { name: 'Home Ice', d: '+40% defence in any town with an old rink' },
   scouts: { name: 'Long Lookouts', d: 'Read enemy tactics better in battle' }
 };
-var RENOWN = [6, 16, 30, 48, 70, 96, 126, 160];
+var RENOWN = [6, 16, 30, 48, 70, 96, 126, 160, 200, 245];
 var PACT = 13; // rivals stop fighting each other once you hold this many
 var TRADES = [
   { get: [0, 0, 5], give: [0, 15, 0] }, { get: [6, 0, 0], give: [0, 15, 0] }, { get: [0, 0, 5], give: [12, 0, 0] }, { get: [0, 12, 0], give: [10, 0, 0] }
 ];
 function trade(S, k) { var t = TRADES[k]; if (!canPay(S, 0, t.give)) return false; pay(S, 0, t.give); pay(S, 0, t.get, -1); return true; }
+var HIT = 0.12, BREAK = 0.45; // damage per round, and how weak a side gets before it breaks
 var GOAL = 20, RIVAL_SCRAP = 5, BOLD = 0.25;
 
 /* ---------- helpers ---------- */
@@ -171,6 +172,11 @@ function unitCost(S, f, u) {
   if (u === 1 && has(S, f, 'equip')) c[0] = 7;
   return c;
 }
+function rally(S) { // on the ropes: the smaller you are next to the biggest gang, the more people come to help
+  if (S.endless || S.turn < 8) return false; var n = owned(S, 0).length, top = 0;
+  for (var k = 1; k < S.f.length; k++) top = Math.max(top, owned(S, k).length);
+  return n > 0 && n <= 4 && top >= n + 3;
+}
 function truce(S, a, b) { if (S.pact && a > 0 && b > 0) return true; return a >= 0 && b >= 0 && (S.truce[Math.min(a, b) + '-' + Math.max(a, b)] || 0) >= S.turn; }
 function attackCost(S, f) { return season(S).atk + 5 * (S.f[f].n || 0); } // every extra attack in a turn costs 5 more
 function defBonus(S, i, attacker) {
@@ -178,6 +184,7 @@ function defBonus(S, i, attacker) {
   if (TOWNS[i][3] === 'mount') b += 0.25;
   if (t.b.indexOf('walls') >= 0 && !has(S, attacker, 'siege')) b += 0.3;
   if (has(S, t.o, 'high')) b += 0.35;
+  if (t.o === 0 && rally(S)) b += 0.25;
   if (has(S, t.o, 'home') && t.b.indexOf('rink') >= 0) b += 0.4;
   return b;
 }
@@ -202,6 +209,7 @@ function income(S, f) { // net change next turn
   owned(S, f).forEach(function (i) { var y = townYield(S, i); for (var n = 0; n < 3; n++) g[n] += y[n]; });
   if (f > 0) g[0] += RIVAL_SCRAP;
   if (f > 0) for (var n = 0; n < 3; n++) g[n] = Math.round(g[n] * (DIFF[S.diff].inc + S.turn * DIFF[S.diff].grow));
+  if (f === 0 && rally(S)) { g[0] += 6; g[1] += 4; g[2] += 2; }
   if (has(S, f, 'bread')) g[1] += 4;
   if (has(S, f, 'gas')) g[2] += 3;
   if (has(S, f, 'high')) g[0] += 3;
@@ -313,13 +321,13 @@ function fight(S, B, my) { // my = tactic for the human (or side 0 when no human
   [0, 1].forEach(function (s) {
     var o = 1 - s, m = TACTICS[t[s]].beats === t[o] ? 1.5 : TACTICS[t[o]].beats === t[s] ? 0.65 : 1;
     if (m > 1) won = s;
-    dmg[s] = power(B.a[s]) * 0.3 * (0.85 + rnd(S) * 0.3) * m * tacticMult(S, B, s, t[s]) / (s === 0 ? 1 + B.bonus : 1);
+    dmg[s] = power(B.a[s]) * HIT * (0.85 + rnd(S) * 0.3) * m * tacticMult(S, B, s, t[s]) / (s === 0 ? 1 + B.bonus : 1);
   });
   var res = { t: t, won: won, lost: [hit(B, 0, dmg[1]), hit(B, 1, dmg[0])] };
   B.last = t; B.log.push(res); B.round++;
   var pa = power(B.a[0]) / B.start[0], pd = power(B.a[1]) / B.start[1];
-  if (pd <= 0.25 && pa >= pd && power(B.a[0]) > 0) finish(S, B, 'att');
-  else if (pa <= 0.25) finish(S, B, 'def');
+  if (pd <= BREAK && pa >= pd && power(B.a[0]) > 0) finish(S, B, 'att');
+  else if (pa <= BREAK) finish(S, B, 'def');
   else if (B.round > B.max) finish(S, B, 'def');
   else rollRead(S, B);
   return res;
@@ -571,7 +579,7 @@ var EVENTS = [
 function eventBlock(S, c) { return c.need && !canPay(S, 0, c.need) ? 'Not enough supplies' : ''; }
 function answerEvent(S, k) { var c = EVENTS[S.event].c[k]; if (eventBlock(S, c)) return null; var r = c.go(S); S.event = null; return r; }
 
-root.Engine = { trade: trade, TRADES: TRADES, PACT: PACT, idle: idle, marchIdle: marchIdle, canPay: canPay, TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
+root.Engine = { rally: rally, BREAK: BREAK, trade: trade, TRADES: TRADES, PACT: PACT, idle: idle, marchIdle: marchIdle, canPay: canPay, TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
   STARTS: STARTS, PERKS: PERKS, RENOWN: RENOWN, GOAL: GOAL, EVENTS: EVENTS, power: power, count: count, season: season, year: year, owned: owned,
   slots: slots, unitCost: unitCost, truce: truce, attackCost: attackCost, defBonus: defBonus, townYield: townYield, income: income, fname: fname,
   newGame: newGame, recruitCap: recruitCap, canRecruit: canRecruit, recruit: recruit, canBuild: canBuild, build: build, ready: ready, move: move,

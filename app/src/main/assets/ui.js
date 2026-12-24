@@ -95,7 +95,7 @@ function sign(n) { return n >= 0 ? '+' + n : '−' + (-n); }
 function price(c) { var r = []; ['scrap', 'food', 'fuel'].forEach(function (n, k) { if (c[k]) r.push(c[k] + ' ' + n); }); return r.join(', '); }
 function topHtml() {
   var s = E.season(S), n = E.owned(S, 0).length, inc = E.income(S, 0), r = S.f[0].res;
-  return '<div class="season"><span>' + s.name + '</span><small>Year ' + E.year(S) + ', turn ' + S.turn + '</small></div><div class="sd">' + (S.f[0].n ? 'Your next attack this turn costs ' + E.attackCost(S, 0) + ' fuel.' : s.d) + '</div>' +
+  return '<div class="season"><span>' + s.name + '</span><small>Year ' + E.year(S) + ', turn ' + S.turn + '</small></div><div class="sd">' + (E.rally(S) && !S.f[0].n ? '<b class="up">Backs to the wall: extra supplies, +25% defence.</b>' : S.f[0].n ? 'Your next attack this turn costs ' + E.attackCost(S, 0) + ' fuel.' : s.d) + '</div>' +
     '<div><b>' + n + '</b>' + (S.endless ? ' towns held' : ' of ' + E.GOAL + ' towns to win') + '</div><div class="prog"><i style="width:' + Math.min(100, n / E.GOAL * 100) + '%"></i></div>' +
     '<div class="res">' + r.map(function (v, k) { return '<div>' + RI[k] + '<span>' + v + '</span><em class="' + (inc[k] < 0 ? 'neg' : '') + '">' + sign(inc[k]) + '</em></div>'; }).join('') + '</div>';
 }
@@ -215,7 +215,7 @@ function targetMenu(i) {
 function armyMenu(from, to, back) {
   var rd = E.ready(S, from), a = rd.slice(), own = S.t[to].o === 0; if (a[0] > 0 && E.count(S.t[from].a) === E.count(a) && E.count(a) > 1) a[0]--;
   function show(idx) {
-    var left = E.count(S.t[from].a) - E.count(a), items = [{ l: own ? 'March' : 'Attack', dis: !E.count(a), v: 'Strength ' + E.power(a), d: (own ? '' : chance(E.odds(S, from, to, a)) + '. ') + (left ? left + ' stay behind' : names[from] + ' is left empty'),
+    var left = E.count(S.t[from].a) - E.count(a), items = [{ l: own ? 'March' : 'Attack', dis: !E.count(a), v: 'Strength ' + E.power(a), d: (own ? '' : (E.odds(S, from, to, a) >= 3 ? 'No contest' : chance(E.odds(S, from, to, a))) + '. ') + (left ? left + ' stay behind' : names[from] + ' is left empty'),
       go: function () { if (own) { E.move(S, from, to, a); save(); cur = to; mapView(); } else attack(from, to, a.slice()); } }];
     [0, 1, 2].forEach(function (k) {
       if (!rd[k]) return;
@@ -293,7 +293,10 @@ function battle(B) { // resolves when the fight is over
 }
 async function attack(from, to, army) {
   var B = E.startBattle(S, from, to, army); busy = true;
-  if (!B.done) { snd.horn(); await battle(B); } else snd.win();
+  if (!B.done && B.start[0] >= 3 * B.start[1] * (1 + B.bonus)) { // no contest: skip the battle screen
+    E.auto(S, B); (B.done === 'att' ? snd.win : snd.lose)(); skip = false; mapView();
+    banner((B.done === 'att' ? 'Overrun! ' + names[to] + ' is yours' : names[to] + ' somehow held') + '. You lost ' + losses(B.orig[0].map(function (n, k) { return n - B.a[0][k]; })) + '.', COL[0]); await wait(opt.fast ? 700 : 1300); banner(''); skip = false;
+  } else if (!B.done) { snd.horn(); await battle(B); } else snd.win();
   busy = false; cur = B.done === 'att' ? to : from; save(); mapView(); await between();
 }
 
@@ -340,6 +343,11 @@ async function endTurn() {
   if (news.length || dawn.notes.length || dawn.season) {
     await tell(dawn.season ? sea.name + ' is here' : 'Turn ' + S.turn, (dawn.season ? '<p>' + sea.d + '</p>' : '') + dawn.notes.map(function (n) { return '<p class="dn"><b>' + n + '.</b></p>'; }).join('') + news.map(function (l) { return '<div class="ev">' + l.x + '</div>'; }).join(''));
   }
+  for (var k = 1; k < S.f.length; k++) if (!S.endless && E.owned(S, k).length >= 15 && (S.warned || {})[k] === undefined) {
+    S.warned = S.warned || {}; S.warned[k] = 1; save(); snd.horn();
+    await tell(S.f[k].name + ' are close to winning', '<p>They hold ' + E.owned(S, k).length + ' towns. At ' + E.GOAL + ', the province is theirs and you lose.</p><p>Go after them now, starting with their weakest border towns.</p>');
+  }
+  if (E.rally(S) && !S.rallied) { S.rallied = 1; save(); await tell('Backs to the wall', '<p>Word gets out that you are still standing. People start showing up with whatever they can carry.</p><p><b>While you are this far behind, you get 6 scrap, 4 food and 2 fuel extra every turn, and +25% defence.</b></p>'); }
   await between(); if (S && S.event !== null) await event();
 }
 async function event() {
