@@ -5,7 +5,7 @@ P=ca.jaybeehan.deadice
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 1; done; }
 OK=KEYCODE_DPAD_CENTER; DOWN=KEYCODE_DPAD_DOWN; BACK=KEYCODE_BACK
 # A fresh emulator updates Google Play services, which restarts apps mid-test. Go offline first.
-adb shell svc wifi disable; adb shell svc data disable; adb shell pm disable-user --user 0 com.android.vending || true
+adb shell svc wifi disable || true; adb shell cmd connectivity airplane-mode enable || true; adb shell pm disable-user --user 0 com.android.vending || true
 sleep 30
 adb install -r DeadIce.apk
 adb logcat -c
