@@ -317,6 +317,7 @@ async function endTurn() {
   console.log('DEADICE end turn ' + S.turn); busy = true; skip = false; mapView(); $('hint').innerHTML = '<b>OK</b> skip ahead';
   var was = S.turn, dawn = null, slow = opt.fast ? 0.35 : 1;
   for (var st of E.endTurn(S)) {
+    console.log('DEADICE step ' + st.type);
     if (st.type === 'turn') { banner(S.f[st.f].name, COL[st.f]); if (!skip) await wait(420 * slow); }
     else if (st.type === 'took') {
       hot = { i: st.i, c: '#fff' }; banner(S.f[st.f].name + ' take ' + names[st.i] + (st.from === 0 ? ' from you' : ''), COL[st.f]); draw(); if (!skip || st.from === 0) { skip = false; await wait(260 * slow); } hot = null; draw(); if (!skip) await wait(620 * slow);
@@ -406,6 +407,6 @@ async function pickDiff(st) {
 function fit() { var k = Math.min(innerWidth / 1920, innerHeight / 1080), s = $('stage').style; s.transform = 'scale(' + k + ')'; s.left = (innerWidth - 1920 * k) / 2 + 'px'; s.top = (innerHeight - 1080 * k) / 2 + 'px'; }
 window.addEventListener('resize', fit); fit();
 window._dbg = function () { return { S: S, cur: cur, P: P, M: M, busy: busy }; };
-title(); console.log('DEADICE ready');
+title(); console.log('DEADICE ready'); setTimeout(function () { console.log('DEADICE timers ok'); }, 500);
 if (document.fonts) document.fonts.ready.then(function () { var b = $('stage').getBoundingClientRect(); console.log('DEADICE screen ' + innerWidth + 'x' + innerHeight + ' stage ' + Math.round(b.width) + 'x' + Math.round(b.height) + ' font ' + document.fonts.check('800 20px C')); });
 })();

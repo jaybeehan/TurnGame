@@ -80,7 +80,10 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    @Override protected void onResume() { super.onResume(); web.onResume(); web.resumeTimers(); }
-    @Override protected void onPause() { web.onPause(); web.pauseTimers(); super.onPause(); }
-    @Override protected void onDestroy() { web.resumeTimers(); web.destroy(); super.onDestroy(); }
+    // Sleep only when fully hidden. A TV overlay can pause the activity while the game is still on screen.
+    @Override protected void onStart() { super.onStart(); web.onResume(); Log.i("DeadIce", "app start"); }
+    @Override protected void onResume() { super.onResume(); Log.i("DeadIce", "app resume"); }
+    @Override protected void onPause() { super.onPause(); Log.i("DeadIce", "app pause"); }
+    @Override protected void onStop() { web.onPause(); super.onStop(); Log.i("DeadIce", "app stop"); }
+    @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
 }
