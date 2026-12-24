@@ -32,11 +32,11 @@ A gamepad works too (D-pad, A, B, Start).
 
 - Hold 20 of 28 towns, or wipe out all four rivals.
 - Scrap pays for troops and buildings, food feeds people, fuel pays for attacks.
-- Each extra attack in the same turn costs 5 more fuel. Spare food or scrap can be traded.
+- Each extra attack in the same turn costs more fuel than the last. Spare food or scrap can be traded.
 - At 13 towns, the rivals stop fighting each other and team up against you (Normal and Hard).
 - Seasons matter. Winter halves food but makes attacks nearly free.
 - Battles run up to five rounds of Rush, Hold and Flank, with a read on what the enemy is likely to do.
-- Five starting towns, three difficulty levels, three save slots, autosave after every order.
+- Five starting towns, three difficulty levels, standard or long campaigns (a long one has a second act: the Convoy invades over the Saskatchewan border), three save slots, autosave after every order.
 
 ## Changing things
 

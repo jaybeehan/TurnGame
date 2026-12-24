@@ -13,7 +13,7 @@ adb shell am start -W -c android.intent.category.LEANBACK_LAUNCHER -a android.in
 for i in $(seq 40); do adb logcat -d -s DeadIce | grep -q 'DEADICE ready' && break; sleep 2; done
 adb logcat -d -s DeadIce | grep 'DEADICE ready'
 sleep 3; adb exec-out screencap -p > tv-1-title.png
-key $OK $DOWN $OK $OK          # new campaign, Grande Prairie, Normal
+key $OK $DOWN $OK $OK $OK      # new campaign, Grande Prairie, Normal, Standard
 key $OK $OK $OK $OK            # how to play
 sleep 1; adb exec-out screencap -p > tv-2-map.png
 key $BACK $OK                  # end turn

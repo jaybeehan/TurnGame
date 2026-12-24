@@ -18,7 +18,7 @@ with sync_playwright() as p:
         for x in pg.evaluate(over): fails.add(x)
     # every town must be reachable with the arrows
     print('unreachable towns:', pg.evaluate("()=>{const s=new Set([15]),q=[15];while(q.length){const i=q.pop();['up','down','left','right'].forEach(k=>{const n=_neighbour(i,k);if(n>=0&&!s.has(n)){s.add(n);q.push(n)}})}return Engine.TOWNS.filter((t,i)=>!s.has(i)).map(t=>t[0])}"))
-    shot('01_title'); key('Enter'); check(); shot('02_start'); key('Enter'); check(); shot('03_difficulty'); key('Enter')
+    shot('01_title'); key('Enter'); check(); shot('02_start'); key('Enter'); check(); shot('03_difficulty'); key('Enter'); check(); shot('03_length'); key('Enter')
     for i in range(4): check(); shot(f'04_help{i}'); key('Enter')
     check(); shot('05_map')
     st = lambda: pg.evaluate("()=>{const d=_dbg(),m=d.M[d.M.length-1];return {turn:d.S?d.S.turn:-1,title:m?(m.title||'BATTLE'):null,n:m?m.items.length:0,busy:d.busy,over:!!(d.S&&d.S.over),map:!!(d.P&&d.P.map),towns:d.S?Engine.owned(d.S,0).length:0,items:d.P.items.map(i=>i.l+(i.dis?'*':''))}}")

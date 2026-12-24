@@ -9,7 +9,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg)}
 b{font-weight:700}
 #map{position:absolute;left:40px;top:20px;width:1120px;height:1040px}
 #map text{font-family:C,Roboto Condensed,sans-serif;font-weight:600;text-anchor:middle}
-#legend{position:absolute;left:56px;top:690px;width:360px}
+#legend{position:absolute;left:56px;bottom:170px;width:360px}
 #legend div{display:flex;align-items:center;font:600 30px/46px C;white-space:nowrap}
 #legend svg{width:34px;height:34px;margin-right:14px;flex:none}
 #legend span{color:var(--dim);margin-left:12px}

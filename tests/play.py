@@ -31,7 +31,7 @@ with sync_playwright() as p:
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.add_init_script(f"let s={g*991+7};Math.random=()=>{{s=(s*16807)%2147483647;return s/2147483647}};Date.now=()=>{g}*1e6;try{{localStorage.setItem('deadice.opt','{{\"sound\":0,\"fast\":1}}')}}catch(e){{}}")
         pg.goto(url); pg.wait_for_timeout(150)
-        fun = dict(odds=[], rounds=[], wins=0, events=0, falls=0); rnds = 0; keys = 0; issues = collections.Counter(); rows = []; tac = collections.Counter(); bt = collections.Counter(); quiet = 0
+        fun = dict(odds=[], rounds=[], wins=0, events=0, falls=0); rnds = 0; seen_ev = collections.Counter(); keys = 0; issues = collections.Counter(); rows = []; tac = collections.Counter(); bt = collections.Counter(); quiet = 0
         def key(k, n=1):
             global keys
             for _ in range(n): pg.keyboard.press(k); keys += 1
@@ -43,7 +43,7 @@ with sync_playwright() as p:
         def goto(t):
             path = pg.evaluate("([a,t])=>{const q=[[a,[]]],s={[a]:1};while(q.length){const [c,p]=q.shift();if(c===t)return p;for(const k of ['Up','Down','Left','Right']){const n=_neighbour(c,k.toLowerCase());if(n>=0&&!s[n]){s[n]=1;q.push([n,p.concat('Arrow'+k)])}}}return null}", [S()['cur'], t])
             for k in path: key(k)
-        key('Enter'); key('ArrowDown', st); key('Enter'); s = S(); key('ArrowDown' if diff > s['modal']['idx'] else 'ArrowUp', abs(diff - s['modal']['idx'])); key('Enter')
+        key('Enter'); key('ArrowDown', st); key('Enter'); s = S(); key('ArrowDown' if diff > s['modal']['idx'] else 'ArrowUp', abs(diff - s['modal']['idx'])); key('Enter'); long = bool(os.environ.get('LONG')); key('ArrowDown', int(long)); key('Enter')
         acts = 0; last = 0; truce_turn = -9; end = None
         for step in range(20000):
             s = S()
@@ -51,7 +51,9 @@ with sync_playwright() as p:
             m = s['modal']
             if m:
                 for x in pg.evaluate(OVER): issues['layout ' + x] += 1
-                t = m['t']; ok = [i for i, x in enumerate(m['n']) if not x[1]]
+                t = m['t']
+                if t in ('Lights on the prairie', 'The Convoy crosses the border', 'Rivals', 'The rivals make a deal', 'Backs to the wall') or 'close to winning' in t: pg.screenshot(path=f"{out}/g{g}_{t.split()[0]}{t.split()[-1]}.png"); seen_ev[t] += 1
+                ok = [i for i, x in enumerate(m['n']) if not x[1]]
                 if t in ('Alberta is yours', 'The ice goes quiet'): end = s; pg.screenshot(path=f'{out}/g{g}_end.png'); break
                 if t == 'BATTLE':
                     lab = [x[0] for x in m['n']]
@@ -74,8 +76,8 @@ with sync_playwright() as p:
             if s['turn'] != last:
                 if last and acts == 0: quiet += 1
                 rows.append(dict(turn=s['turn'], own=s['own'], res=s['res'], inc=s['inc'], acts=acts)); last = s['turn']; acts = 0
-                if s['turn'] in (10, 20): pg.screenshot(path=f'{out}/g{g}_t{s["turn"]}.png')
-            if s['turn'] > 90: end = s; break
+                if s['turn'] in (10, 20, 35, 45): pg.screenshot(path=f'{out}/g{g}_t{s["turn"]}.png')
+            if s['turn'] > 130: end = s; break
             if tr and s['turn'] - truce_turn > 7 and s['res'][0] > 40:
                 truce_turn = s['turn']; key('Escape'); key('ArrowDown', 3); key('Enter'); q = S()['modal']
                 a = [i for i, x in enumerate(q['n'][:4]) if not x[1]]; tgt = a[0] if a else 4
@@ -97,7 +99,7 @@ with sync_playwright() as p:
             if pl['k'] in ('build', 'recruit') and json.dumps([S()['res'], S()['own']]) == before: issues['order did nothing: ' + pl['k']] += 1
         e = end or S(); w = e.get('over')
         print(f"\nGAME {g+1}: {['Lacombe','Grande Prairie','Medicine Hat','Banff','Cold Lake'][st]}, {['Easy','Normal','Hard'][diff]}, {style} battles -> {'WON' if w and w['win'] else 'LOST: '+w['why'] if w else 'UNFINISHED'} on turn {e['turn']}")
-        print('  keys', keys, '| per turn', round(keys / max(1, e['turn'])), '| quiet turns', quiet, '| rounds', dict(tac), '|', dict(bt), '| perks', len(e.get('perks', [])) - 1, '| renown', e.get('renown'))
+        print('  keys', keys, '| per turn', round(keys / max(1, e['turn'])), '| quiet turns', quiet, '| rounds', dict(tac), '|', dict(bt), '| perks', len(e.get('perks', [])) - 1, '| renown', e.get('renown'), '|', dict(seen_ev))
         for r in rows[::5]: print('  t%-3d towns %s stores %s income %s orders %d' % (r['turn'], r['own'], r['res'], r['inc'], r['acts']))
         lead = [0 if r['own'][0] >= max(r['own'][1:]) else 1 for r in rows]; hit = next((r['turn'] for r in rows if r['own'][0] >= 13), None)
         print('FUN ' + json.dumps(dict(g=g+1, start=st, diff=diff, thr=thr, style=style, build=bld, truce=tr, won=bool(w and w['win']), turns=e['turn'], keys=keys, quiet=quiet, attacks=bt['attacks'], defences=bt['defences'], swaps=sum(a != b for a, b in zip(lead, lead[1:])), drag=(e['turn'] - hit) if hit else None, odds=fun['odds'], rounds=fun['rounds'], events=fun['events'], perks=len(e.get('perks', [])) - 1, stores=e.get('res'))))

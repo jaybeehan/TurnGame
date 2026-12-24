@@ -146,6 +146,9 @@ var TRADES = [
   { get: [0, 0, 5], give: [0, 15, 0] }, { get: [6, 0, 0], give: [0, 15, 0] }, { get: [0, 0, 5], give: [12, 0, 0] }, { get: [0, 12, 0], give: [10, 0, 0] }
 ];
 function trade(S, k) { var t = TRADES[k]; if (!canPay(S, 0, t.give)) return false; pay(S, 0, t.give); pay(S, 0, t.get, -1); return true; }
+/* Long campaign: reaching the goal brings the Convoy over the Saskatchewan border. Win by driving it out. */
+var LONG = { wait: 3, east: [12, 19, 23, 25, 7], size: [0.18, 0.25, 0.3], wave: 3, waves: 4 };
+var CONVOY = { name: 'The Convoy', short: 'Convoy', home: 23, nerve: 1.2, w: [3, 2, 2], d: 'They do not make deals.' };
 var HIT = 0.12, BREAK = 0.45; // damage per round, and how weak a side gets before it breaks
 var GOAL = 20, RIVAL_SCRAP = 5, BOLD = 0.25;
 
@@ -178,7 +181,7 @@ function rally(S) { // on the ropes: the smaller you are next to the biggest gan
   return n > 0 && n <= 4 && top >= n + 3;
 }
 function truce(S, a, b) { if (S.pact && a > 0 && b > 0) return true; return a >= 0 && b >= 0 && (S.truce[Math.min(a, b) + '-' + Math.max(a, b)] || 0) >= S.turn; }
-function attackCost(S, f) { return season(S).atk + 5 * (S.f[f].n || 0); } // every extra attack in a turn costs 5 more
+function attackCost(S, f) { return season(S).atk + 5 * (S.f[f].n || 0); } // every extra attack in a turn costs more
 function defBonus(S, i, attacker) {
   var t = S.t[i], b = 0;
   if (TOWNS[i][3] === 'mount') b += 0.25;
@@ -202,12 +205,13 @@ function upkeep(S, f) {
   var fo = 0, fu = 0;
   owned(S, f).forEach(function (i) { var a = S.t[i].a; fo += a[0] + a[1] * 2; fu += a[2]; });
   if (has(S, f, 'grease')) fu = 0;
+  if (f === 5) fo = fu = 0; // the Convoy brings its own supplies
   return [0, fo, fu];
 }
 function income(S, f) { // net change next turn
   var g = [3, 4, 2];
   owned(S, f).forEach(function (i) { var y = townYield(S, i); for (var n = 0; n < 3; n++) g[n] += y[n]; });
-  if (f > 0) g[0] += RIVAL_SCRAP;
+  if (f > 0) g[0] += RIVAL_SCRAP * (f === 5 ? 3 : 1);
   if (f > 0) for (var n = 0; n < 3; n++) g[n] = Math.round(g[n] * (DIFF[S.diff].inc + S.turn * DIFF[S.diff].grow));
   if (f === 0 && rally(S)) { g[0] += 6; g[1] += 4; g[2] += 2; }
   if (has(S, f, 'bread')) g[1] += 4;
@@ -221,14 +225,14 @@ function log(S, txt, i, who) { S.log.push({ t: S.turn, x: txt, i: i, w: who }); 
 function fname(S, f) { return f < 0 ? 'Drifters' : S.f[f].name; }
 
 /* ---------- new campaign ---------- */
-function newGame(startIdx, diff, seed) {
+function newGame(startIdx, diff, seed, long) {
   var st = STARTS[startIdx], D = DIFF[diff];
   var S = { v: 1, seed: seed | 0, turn: 1, diff: diff, start: startIdx, perks: [st.perk], renown: 0, tier: 0, offer: null, event: null,
     seen: [], truce: {}, log: [], over: null, endless: false, stats: { won: 0, lost: 0, taken: 0 }, f: [], t: [] };
   S.f.push({ name: 'You', short: 'You', home: st.t, res: [20 + D.bonus, 16 + D.bonus, 8], alive: true });
-  RIVALS.forEach(function (r) { S.f.push({ name: r.name, short: r.short, home: r.home, res: [16, 14, 6], alive: true }); });
+  RIVALS.slice(0, 4).forEach(function (r) { S.f.push({ name: r.name, short: r.short, home: r.home, res: [16, 14, 6], alive: true }); });
   TOWNS.forEach(function (t, i) {
-    var n = 7 + ri(S, 5) + (t[4] ? 4 : 0);
+    var n = 7 + ri(S, 5) + (t[4] ? 4 : 0) ;
     S.t.push({ o: -1, a: [n, t[4] ? 3 : 1, 0], m: [0, 0, 0], r: 0, b: [] });
   });
   S.f.forEach(function (f, k) {
@@ -238,6 +242,7 @@ function newGame(startIdx, diff, seed) {
   });
   if (st.perk === 'gasoline') S.f[0].res[2] += 8;
   MAP.nb[st.t].forEach(function (j) { if (S.t[j].o < 0) S.t[j].a = [TOWNS[j][4] ? 6 : 4, 0, 0]; });
+  if (long) S.long = 1;
   return S;
 }
 
@@ -374,8 +379,9 @@ function auto(S, B) {
   return B;
 }
 function tacticScore(S, B, side, t) {
-  var s = 0; B.read.forEach(function (p, o) { s += p * (TACTICS[t].beats === o ? 1.5 : TACTICS[o].beats === t ? 0.65 : 1); });
-  return s * tacticMult(S, B, side, t);
+  var s = 0, r = 0; // expected damage dealt against damage taken
+  B.read.forEach(function (p, o) { var w = TACTICS[t].beats === o, l = TACTICS[o].beats === t; s += p * (w ? 1.5 : l ? 0.65 : 1); r += p * (l ? 1.5 : w ? 0.65 : 1); });
+  return s * tacticMult(S, B, side, t) / r;
 }
 function bestTactic(S, B, side) { var b = 0; for (var t = 1; t < 3; t++) if (tacticScore(S, B, side, t) > tacticScore(S, B, side, b)) b = t; return b; }
 
@@ -398,6 +404,8 @@ function truceTerms(S, r) {
 function truceBlock(S, r) {
   var T = truceTerms(S, r), until = S.truce['0-' + r] || 0;
   if (!S.f[r].alive) return 'Wiped out';
+  if (r === 5) return 'No truce with them';
+  if (owned(S, r).length >= GOAL - 5) return 'They are winning. No deal.';
   if (until >= S.turn) return 'Truce for ' + (until - S.turn + 1) + ' more turn' + (until > S.turn ? 's' : '');
   if (until && S.turn - until < 5) return 'Not ready to talk again yet';
   if (owned(S, 0).length >= 13) return 'You are too big to trust now';
@@ -432,9 +440,30 @@ function checkOver(S) {
   if (S.over) return;
   if (!owned(S, 0).length) { S.over = { win: false, why: 'Your last town is gone.' }; return; }
   if (S.endless) return;
-  if (owned(S, 0).length >= GOAL) { S.over = { win: true, why: 'You hold ' + GOAL + ' towns. Alberta answers to you.' }; return; }
-  if (S.f.every(function (f, k) { return !k || !f.alive; })) { S.over = { win: true, why: 'Every rival is gone.' }; return; }
+  var many = owned(S, 0).length >= GOAL, alone = S.f.every(function (f, k) { return !k || !f.alive; });
+  if (S.long && !S.landed) { if ((many || alone) && !S.landAt) S.landAt = S.turn + LONG.wait - 1; many = alone = false; }
+  if (S.landed) { if (many && !S.f[5].alive) { S.over = { win: true, why: 'The Convoy is gone, and you hold the province from the mountains to the border.' }; return; } many = alone = false; }
+  if (many) { S.over = { win: true, why: 'You hold ' + GOAL + ' towns. Alberta answers to you.' }; return; }
+  if (alone) { S.over = { win: true, why: 'Every rival is gone.' }; return; }
   for (var k = 1; k < S.f.length; k++) if (owned(S, k).length >= GOAL) S.over = { win: false, why: S.f[k].name + ' hold ' + GOAL + ' towns. The province is theirs.' };
+}
+function convoyArmy(p) { p = Math.round(p); var r = Math.floor(p * 0.3 / 6), e = Math.floor((p - r * 6) * 0.6 / 3); return [p - r * 6 - e * 3, e, r]; }
+function convoySize(S) { return Math.max(14, factionPower(S, 0) * LONG.size[S.diff]); }
+function land(S) { // the Convoy hits the eastern border towns; a strong garrison can turn it back
+  var size = convoySize(S), res = { took: [], held: [] };
+  S.f.push({ name: CONVOY.name, short: CONVOY.short, home: CONVOY.home, res: [50, 60, 40], alive: true, n: 0 });
+  S.landed = S.turn; S.pact = true;
+  LONG.east.map(function (i) { return [S.t[i].o === 5 ? 0 : power(S.t[i].a) * (1 + defBonus(S, i, 5)), i]; }).sort(function (a, b) { return a[0] - b[0]; }).slice(0, 4).forEach(function (x, n) {
+    var i = x[1], t = S.t[i], was = t.o;
+    if (n && x[0] > size) { t.a = t.a.map(function (v) { return Math.ceil(v * 0.7); }); t.m = [0, 0, 0]; res.held.push(i); return; }
+    var back = MAP.nb[i].filter(function (j) { return S.t[j].o === was && was >= 0 && LONG.east.indexOf(j) < 0; })[0];
+    if (back !== undefined) for (var k = 0; k < 3; k++) S.t[back].a[k] += t.a[k]; // the garrison falls back
+    t.o = 5; t.a = convoyArmy(size); t.m = [0, 0, 0]; res.took.push(i);
+    if (was > 0 && !owned(S, was).length) S.f[was].alive = false;
+  });
+  S.f[5].home = res.took[0];
+  log(S, 'The Convoy crossed the border', S.f[5].home, 5); checkOver(S);
+  return res;
 }
 function frontier(S, f, i) { return MAP.nb[i].some(function (j) { return S.t[j].o !== f; }); }
 function threat(S, f, i) { return MAP.nb[i].reduce(function (s, j) { var o = S.t[j].o; return o >= 0 && o !== f && !truce(S, f, o) ? Math.max(s, power(S.t[j].a)) : s; }, 0); }
@@ -509,8 +538,15 @@ function marchIdle(S, f) { // one step toward the nearest border town
 }
 function* endTurn(S) {
   if (!S.pact && !S.endless && S.diff && owned(S, 0).length >= PACT && S.f.filter(function (f, k) { return k && f.alive; }).length > 1) { S.pact = true; yield { type: 'pact' }; }
+  if (S.landAt && !S.landed && S.turn >= S.landAt) yield { type: 'land', r: land(S) };
+  else if (S.landed && S.f[5].alive && (S.turn - S.landed) % LONG.wave === 0 && (S.turn - S.landed) / LONG.wave <= LONG.waves) {
+    var c = owned(S, 5).sort(function (a, b) { return LONG.east.indexOf(b) - LONG.east.indexOf(a) || power(S.t[b].a) - power(S.t[a].a); })[0], more = convoyArmy(convoySize(S) * 0.6);
+    for (var u = 0; u < 3; u++) S.t[c].a[u] += more[u];
+    yield { type: 'wave', i: c };
+  }
   for (var f = 1; f < S.f.length; f++) if (S.f[f].alive && !S.over) { yield { type: 'turn', f: f }; yield* aiTurn(S, f); }
   if (S.over) return;
+  for (var w = 1; w < S.f.length; w++) if (owned(S, w).length >= GOAL - 5 && truce(S, 0, w)) S.truce['0-' + w] = S.turn - 1; // nobody honours a truce when the end is in sight
   // drifters slowly regroup
   S.t.forEach(function (t) { if (t.o < 0 && S.turn % 4 === 0 && power(t.a) < 12) t.a[0]++; });
   var before = season(S); S.turn++;
@@ -579,7 +615,8 @@ var EVENTS = [
 function eventBlock(S, c) { return c.need && !canPay(S, 0, c.need) ? 'Not enough supplies' : ''; }
 function answerEvent(S, k) { var c = EVENTS[S.event].c[k]; if (eventBlock(S, c)) return null; var r = c.go(S); S.event = null; return r; }
 
-root.Engine = { rally: rally, BREAK: BREAK, trade: trade, TRADES: TRADES, PACT: PACT, idle: idle, marchIdle: marchIdle, canPay: canPay, TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
+RIVALS.push(CONVOY); // after the maps above, so newGame starts with the first four only
+root.Engine = { LONG: LONG, rally: rally, BREAK: BREAK, trade: trade, TRADES: TRADES, PACT: PACT, idle: idle, marchIdle: marchIdle, canPay: canPay, TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
   STARTS: STARTS, PERKS: PERKS, RENOWN: RENOWN, GOAL: GOAL, EVENTS: EVENTS, power: power, count: count, season: season, year: year, owned: owned,
   slots: slots, unitCost: unitCost, truce: truce, attackCost: attackCost, defBonus: defBonus, townYield: townYield, income: income, fname: fname,
   newGame: newGame, recruitCap: recruitCap, canRecruit: canRecruit, recruit: recruit, canBuild: canBuild, build: build, ready: ready, move: move,

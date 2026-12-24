@@ -17,11 +17,11 @@ function check(S) {
 global.window = { Engine: E }; global.location = { search: '' }; global.document = { getElementById: () => ({ style: {} }) };
 require('../app/src/main/assets/watch.js'); const decide = window._decide;
 // TACTIC=random plays battles blind, to show how much reading the enemy is worth.
-const rounds = {};
+const rounds = {}, acts = [0, 0, 0, 0];
 function fight(S, B) { const o = B.start[0] / (B.start[1] * (1 + B.bonus) || 1); while (!B.done) E.fight(S, B, process.env.TACTIC ? Math.floor(E.rnd(S) * 3) : E.bestTactic(S, B, 1 - E.foeSide(B))); if (B.start[1] && o < 3) rounds[B.round - 1] = (rounds[B.round - 1] || 0) + 1; }
 const spread = [[0, 0], [0, 0]];
 function play(start, diff, seed) {
-  let S = E.newGame(start, diff, seed);
+  let S = E.newGame(start, diff, seed, !!process.env.LONG); // LONG=1 tests the long campaign
   while (!S.over && S.turn < MAX) {
     let p = decide(S, true), n = 0;
     while (!p.end && !S.over && n++ < 400) {
@@ -38,6 +38,7 @@ function play(start, diff, seed) {
     if (S.turn === 10 || S.turn === 20) { const k = S.turn / 10 - 1; spread[k][0] += [1,2,3,4].reduce((a, f) => a + E.owned(S, f).length, 0); spread[k][1]++; }
     check(S); S = JSON.parse(JSON.stringify(S)); // same as save and load
   }
+  if (S.landed) { acts[0]++; acts[1] += S.landed; if (S.over && S.over.win) { acts[2]++; acts[3] += S.turn - S.landed; } }
   return S;
 }
 for (let d = 0; d < 3; d++) for (let s = 0; s < E.STARTS.length; s++) {
@@ -46,4 +47,5 @@ for (let d = 0; d < 3; d++) for (let s = 0; s < E.STARTS.length; s++) {
   console.log(E.DIFF[d].name.padEnd(7), E.TOWNS[E.STARTS[s].t][0].padEnd(15), `won ${win} lost ${loss} (rival reached goal ${rival}) unfinished ${N - win - loss}, avg turns ${(turns / N).toFixed(0)}`);
 }
 console.log('towns held by all rivals together: turn 10:', (spread[0][0] / spread[0][1]).toFixed(1), ' turn 20:', (spread[1][0] / spread[1][1]).toFixed(1));
+if (process.env.LONG) console.log('reached the Convoy:', acts[0], ' turn', (acts[1] / acts[0]).toFixed(0), ' then won', acts[2], ' second act lasts', (acts[3] / Math.max(1, acts[2])).toFixed(1), 'turns');
 const all = Object.values(rounds).reduce((a, b) => a + b, 0); console.log('rounds per real battle:', Object.keys(rounds).map(k => k + ': ' + Math.round(rounds[k] / all * 100) + '%').join('  '));

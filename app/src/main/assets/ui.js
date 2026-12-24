@@ -3,7 +3,7 @@
 (function () {
 'use strict';
 var E = window.Engine, $ = function (id) { return document.getElementById(id); };
-var COL = ['#ffc72c', '#f0563d', '#4aa3e8', '#b07bea', '#5fcf8f'], LAND = '#46605a', BG = '#12201f';
+var COL = ['#ffc72c', '#f0563d', '#4aa3e8', '#b07bea', '#5fcf8f', '#f58cc0'], LAND = '#46605a', BG = '#12201f';
 var S = null, slot = 0, cur = 0, P = null, M = [], busy = false, skip = false, hot = null;
 var names = E.TOWNS.map(function (t) { return t[0]; });
 
@@ -54,7 +54,7 @@ function badge(f, x, y, r) { // each faction has its own shape as well as its ow
   var c = f < 0 ? '#263c38' : COL[f], p;
   if (f === 0) return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + c + '" stroke="' + BG + '" stroke-width="4"/>';
   if (f < 0) return '<circle cx="' + x + '" cy="' + y + '" r="' + r * 0.86 + '" fill="' + c + '"/>';
-  var n = [0, 4, 4, 6, 3][f], rot = [0, 45, 0, 0, -90][f], R = r * [1, 1.28, 1.3, 1.14, 1.55][f], a = []; if (f === 4) y -= -r * 0.12;
+  var n = [0, 4, 4, 6, 3, 5][f], rot = [0, 45, 0, 0, -90, -90][f], R = r * [1, 1.28, 1.3, 1.14, 1.55, 1.25][f], a = []; if (f === 4) y -= -r * 0.12;
   for (var k = 0; k < n; k++) { p = (rot + k * 360 / n) * Math.PI / 180; a.push((x + R * Math.cos(p)).toFixed(1) + ',' + (y + R * Math.sin(p)).toFixed(1)); }
   return '<polygon points="' + a.join(' ') + '" fill="' + c + '" stroke="' + BG + '" stroke-width="4" stroke-linejoin="round"/>';
 }
@@ -96,7 +96,7 @@ function price(c) { var r = []; ['scrap', 'food', 'fuel'].forEach(function (n, k
 function topHtml() {
   var s = E.season(S), n = E.owned(S, 0).length, inc = E.income(S, 0), r = S.f[0].res;
   return '<div class="season"><span>' + s.name + '</span><small>Year ' + E.year(S) + ', turn ' + S.turn + '</small></div><div class="sd">' + (E.rally(S) && !S.f[0].n ? '<b class="up">Backs to the wall: extra supplies, +25% defence.</b>' : S.f[0].n ? 'Your next attack this turn costs ' + E.attackCost(S, 0) + ' fuel.' : s.d) + '</div>' +
-    '<div><b>' + n + '</b>' + (S.endless ? ' towns held' : ' of ' + E.GOAL + ' towns to win') + '</div><div class="prog"><i style="width:' + Math.min(100, n / E.GOAL * 100) + '%"></i></div>' +
+    '<div>' + (S.landed && !S.endless ? (S.f[5].alive ? '<b class="dn">Convoy towns left: ' + E.owned(S, 5).length + '.</b> ' : '') + 'You hold ' : S.landAt && !S.landed ? '<b class="dn">The Convoy lands in ' + (S.landAt - S.turn + 1) + (S.landAt === S.turn ? ' turn' : ' turns') + '.</b> You hold ' : '') + '<b>' + n + '</b>' + (S.endless ? ' towns held' : ' of ' + E.GOAL + (S.landed || S.landAt ? ' towns' : S.long ? ' towns' : ' towns to win')) + '</div><div class="prog"><i style="width:' + Math.min(100, n / E.GOAL * 100) + '%"></i></div>' +
     '<div class="res">' + r.map(function (v, k) { return '<div>' + RI[k] + '<span>' + v + '</span><em class="' + (inc[k] < 0 ? 'neg' : '') + '">' + sign(inc[k]) + '</em></div>'; }).join('') + '</div>';
 }
 function armyHtml(a) { var h = a.map(function (n, k) { return n ? UI[k] + '<span>' + n + '</span>' : ''; }).join(''); return '<div class="army">' + (h || 'Empty') + '</div>'; }
@@ -303,6 +303,10 @@ async function attack(from, to, army) {
 /* ---------- between orders: perks, win, loss ---------- */
 async function between() {
   if (S.over) return finale();
+  if (S.landAt && !S.landed && !S.told) {
+    S.told = 1; save(); snd.horn();
+    await tell('Lights on the prairie', '<p>You have the province. For about a day.</p><p>Scouts report a line of headlights on the Saskatchewan side, too long to count. They call themselves <b>the Convoy</b>, and they will cross in <b>' + E.LONG.wait + ' turns</b>.</p><p>They will come at the eastern towns: ' + E.LONG.east.map(function (i) { return names[i]; }).join(', ') + '. A strong garrison behind walls can turn them back.</p>', 'Get ready');
+  }
   while (E.makeOffer(S)) {
     snd.win(); var o = S.offer; save();
     var k = await ask('Word is spreading', 'You have ' + S.renown + ' renown. Pick something your people are known for.', o.map(function (p) { return { l: E.PERKS[p].name, d: E.PERKS[p].d }; }), { cols: 3 });
@@ -312,7 +316,7 @@ async function between() {
 async function finale() {
   var w = S.over.win, st = S.stats; (w ? snd.horn : snd.lose)(); save();
   var items = [{ l: 'Back to title' }]; if (w) items.push({ l: 'Keep playing', d: 'No goal, no end. Just the province.' });
-  var k = await ask(w ? 'Alberta is yours' : 'The ice goes quiet', '<p>' + S.over.why + '</p><p>' + S.turn + ' turns on ' + E.DIFF[S.diff].name + '. ' + st.won + ' battles won, ' + st.lost + ' lost, ' + st.taken + ' towns taken.</p>', items);
+  var k = await ask(w ? 'Alberta is yours' : 'The ice goes quiet', '<p>' + S.over.why + '</p><p>' + S.turn + ' turns on ' + E.DIFF[S.diff].name + (S.long ? ', long campaign' : '') + '. ' + st.won + ' battles won, ' + st.lost + ' lost, ' + st.taken + ' towns taken.</p>', items);
   if (k === 1) { S.endless = true; S.over = null; save(); mapView(); await between(); } else { if (!window._watching) put('slot' + slot, ''); S = null; title(); }
 }
 
@@ -333,6 +337,10 @@ async function endTurn() {
       if (k === 0) await battle(B); else { E.auto(S, B); var held = B.done === 'def'; (held ? snd.win : snd.lose)(); await tell(held ? names[B.to] + ' holds' : names[B.to] + ' is lost', held ? 'Your captains sent them home.' : 'Your captains did what they could.'); }
       draw();
     } else if (st.type === 'pact') { banner(''); await tell('The rivals make a deal', '<p>You hold ' + E.PACT + ' towns, and they have noticed. The other gangs have stopped fighting each other.</p><p><b>From now on, they are all coming for you.</b></p>'); }
+    else if (st.type === 'land') {
+      banner(''); draw(); snd.horn(); skip = false; var hold = st.r.held.map(function (i) { return names[i]; }).join(', ');
+      await tell('The Convoy crosses the border', '<p>They have taken ' + st.r.took.map(function (i) { return names[i]; }).join(', ') + '.' + (hold ? ' <b class="up">' + hold + ' held.</b>' : '') + '</p><p><b>Drive them out of every town and hold ' + E.GOAL + ' to win.</b> More of them will arrive every ' + E.LONG.wave + ' turns for a while.</p>', 'To the border');
+    } else if (st.type === 'wave') { hot = { i: st.i, c: COL[5] }; banner('More of the Convoy arrives in ' + names[st.i], COL[5]); draw(); if (!skip) await wait(1200 * slow); hot = null; draw(); }
     else dawn = st;
   }
   banner(''); busy = false; skip = false; if (!window._watching) quiet = performance.now() + 350;
@@ -343,9 +351,9 @@ async function endTurn() {
   if (news.length || dawn.notes.length || dawn.season) {
     await tell(dawn.season ? sea.name + ' is here' : 'Turn ' + S.turn, (dawn.season ? '<p>' + sea.d + '</p>' : '') + dawn.notes.map(function (n) { return '<p class="dn"><b>' + n + '.</b></p>'; }).join('') + news.map(function (l) { return '<div class="ev">' + l.x + '</div>'; }).join(''));
   }
-  for (var k = 1; k < S.f.length; k++) if (!S.endless && E.owned(S, k).length >= 15 && (S.warned || {})[k] === undefined) {
+  for (var k = 1; k < S.f.length; k++) if (!S.endless && E.owned(S, k).length >= E.GOAL - 5 && (S.warned || {})[k] === undefined) {
     S.warned = S.warned || {}; S.warned[k] = 1; save(); snd.horn();
-    await tell(S.f[k].name + ' are close to winning', '<p>They hold ' + E.owned(S, k).length + ' towns. At ' + E.GOAL + ', the province is theirs and you lose.</p><p>Go after them now, starting with their weakest border towns.</p>');
+    await tell(S.f[k].name + ' are close to winning', '<p>They hold ' + E.owned(S, k).length + ' towns. At ' + E.GOAL + ', the province is theirs and you lose.</p><p>Go after them now, starting with their weakest border towns. Any truce with them is over.</p>');
   }
   if (E.rally(S) && !S.rallied) { S.rallied = 1; save(); await tell('Backs to the wall', '<p>Word gets out that you are still standing. People start showing up with whatever they can carry.</p><p><b>While you are this far behind, you get 6 scrap, 4 food and 2 fuel extra every turn, and +25% defence.</b></p>'); }
   await between(); if (S && S.event !== null) await event();
@@ -368,11 +376,11 @@ async function trade(idx) {
   if (k < 4) { E.trade(S, k); save(); mapView(); await trade(k); }
 }
 async function rivals(idx) {
-  var items = E.RIVALS.map(function (r, n) { var f = n + 1, w = E.truceBlock(S, f), T = E.truceTerms(S, f);
+  var last = S.f.length - 1, items = E.RIVALS.slice(0, last).map(function (r, n) { var f = n + 1, w = E.truceBlock(S, f), T = E.truceTerms(S, f);
     return { l: r.name, d: !S.f[f].alive ? 'Wiped out' : E.owned(S, f).length + ' towns, strength ' + E.factionPower(S, f) + '. ' + r.d + (w ? '<br>' + w : ''), v: w ? '' : T.turns + ' turn truce<br>' + T.cost + ' scrap', dis: !!w }; });
   items.push({ l: 'Done' });
-  var k = await ask('Rivals', 'You hold ' + E.owned(S, 0).length + ' towns with strength ' + E.factionPower(S, 0) + '. During a truce, neither side can attack the other.', items, { back: 4, idx: idx || 4 });
-  if (k < 4) { E.buyTruce(S, k + 1); save(); mapView(); rivals(4); }
+  var k = await ask('Rivals', 'You hold ' + E.owned(S, 0).length + ' towns with strength ' + E.factionPower(S, 0) + '. During a truce, neither side can attack the other.', items, { back: last, idx: last });
+  if (k < last) { E.buyTruce(S, k + 1); save(); mapView(); rivals(); }
 }
 async function crew() { await tell('Your crew', S.perks.map(function (p) {
   var x = E.PERKS[p]; return '<p><b>' + (x && p !== E.STARTS[S.start].perk ? x.name : 'From ' + names[E.STARTS[S.start].t]) + '.</b> ' + (p === E.STARTS[S.start].perk ? E.STARTS[S.start].d : x.d) + '</p>'; }).join('') + '<p>Earn renown by taking towns, holding off attacks and making good choices.</p>', 'Done'); }
@@ -381,10 +389,11 @@ async function settings() {
   if (k === 0) opt.sound = opt.sound ? 0 : 1; if (k === 1) opt.fast = opt.fast ? 0 : 1; put('opt', JSON.stringify(opt)); settings.i = k; if (k < 2) await settings(); else settings.i = 0;
 }
 async function help() {
+  var G = E.GOAL;
   var pages = [
-    ['The goal', '<p>Hold <b>' + E.GOAL + ' of ' + E.TOWNS.length + ' towns</b>, or wipe out all four rivals. If a rival gets to ' + E.GOAL + ' first, you lose.</p><p>The number on each town is the strength of the army there. At ' + E.PACT + ' towns the rivals team up against you. Stars mark home bases. Take one and you get half of what they had stored.</p>'],
+    ['The goal', '<p>Hold <b>' + G + ' of ' + E.TOWNS.length + ' towns</b>, or wipe out all four rivals. If a rival gets to ' + G + ' first, you lose.</p><p>The number on each town is the strength of the army there. At ' + E.PACT + ' towns the rivals team up against you. Stars mark home bases. Take one and you get half of what they had stored.</p>'],
     ['Your turn', '<p>Pick a town and press <b>OK</b> to march, recruit or build. Each fighter moves once a turn, and new recruits wait until the next one.</p><p>When you are done, press <b>Back</b> and choose <b>End turn</b>.</p>'],
-    ['Supplies', '<p><b>Scrap</b> pays for troops and buildings. <b>Food</b> feeds your fighters every turn. <b>Fuel</b> is what an attack costs, and each extra attack in the same turn costs 5 more.</p><p>Too much of one thing? <b>Trade</b> is in the Back menu.</p><p>Run out of food and people leave. In <b>winter</b> food is cut in half, but the ice roads make attacks almost free. Stock up in the fall.</p>'],
+    ['Supplies', '<p><b>Scrap</b> pays for troops and buildings. <b>Food</b> feeds your fighters every turn. <b>Fuel</b> is what an attack costs, and each extra attack in the same turn costs more than the last.</p><p>Too much of one thing? <b>Trade</b> is in the Back menu.</p><p>Run out of food and people leave. In <b>winter</b> food is cut in half, but the ice roads make attacks almost free. Stock up in the fall.</p>'],
     ['Battles', '<p><b>Rush</b> beats Flank. <b>Flank</b> beats Hold. <b>Hold</b> beats Rush.</p><p>The bars show what the enemy is leaning toward. Pick the tactic that beats it. Rigs are best at Rush, Enforcers at Hold and Scrappers at Flank, and doing the same thing twice in a row is weaker.</p><p>Attackers have five rounds to break through.</p>']];
   for (var i = 0; i < pages.length; i++) await tell(pages[i][0], pages[i][1], i < 3 ? 'Next' : 'Got it');
 }
@@ -400,7 +409,7 @@ function title() {
   items.push({ l: 'Watch a game', go: function () { window._watchStart(); } }, { l: 'How to play', go: help }, { l: 'Settings', go: settings });
   setPanel({ top: LOGO + '<div class="lead">The power went out for good. The towns of Alberta did not. Take the province back, one frozen highway at a time.</div>', items: items, hint: '<b>Arrows</b> move &nbsp; <b>OK</b> choose', onBack: function () { if (window.Native) window.Native.exit(); } });
 }
-function describe(s) { return names[E.STARTS[s.start].t] + ', turn ' + s.turn + ', ' + E.owned(s, 0).length + ' towns, ' + E.DIFF[s.diff].name; }
+function describe(s) { return names[E.STARTS[s.start].t] + ', turn ' + s.turn + ', ' + E.owned(s, 0).length + ' towns, ' + E.DIFF[s.diff].name + (s.long ? ', long' : ''); }
 function load(n) { S = readSlot(n); if (!S) return title(); slot = n; console.log('DEADICE loaded turn ' + S.turn); cur = S.f[0].home; if (S.t[cur].o !== 0 && E.owned(S, 0).length) cur = E.owned(S, 0)[0]; mapView(); (async function () { await between(); if (S && S.event !== null) await event(); })(); }
 async function slots() {
   var sv = [0, 1, 2].map(readSlot), k = await ask('Load campaign', '', sv.map(function (s, n) { return { l: 'Slot ' + (n + 1), d: s ? describe(s) : 'Empty', dis: !s }; }).concat([{ l: 'Back' }]), { back: 3, idx: sv.findIndex(Boolean) });
@@ -413,9 +422,10 @@ function pickStart(idx) {
 }
 async function pickDiff(st) {
   var k = await ask('How tough are the rivals?', '', E.DIFF.map(function (d) { return { l: d.name, d: d.d }; }), { idx: 1, back: 3 }); if (k > 2) return;
+  var len = await ask('How long a campaign?', '', [{ l: 'Standard', d: 'Hold ' + E.GOAL + ' towns to win' }, { l: 'Long', d: 'Taking the province is only the first half. Then you have to keep it.' }], { back: 2 }); if (len > 1) return;
   var free = [0, 1, 2].findIndex(function (n) { return !readSlot(n); });
   if (free < 0) { free = await ask('All three slots are full', 'Starting here replaces the campaign you pick.', [0, 1, 2].map(function (n) { return { l: 'Replace slot ' + (n + 1), d: describe(readSlot(n)) }; }).concat([{ l: 'Cancel' }]), { back: 3, idx: 3 }); if (free > 2) return; }
-  slot = free; S = E.newGame(st, k, (Date.now() ^ (Math.random() * 1e9)) | 0); cur = S.f[0].home; save(); snd.horn(); mapView();
+  slot = free; S = E.newGame(st, k, (Date.now() ^ (Math.random() * 1e9)) | 0, len === 1); cur = S.f[0].home; save(); snd.horn(); mapView();
   if (!get('taught')) { put('taught', '1'); await help(); }
 }
 
