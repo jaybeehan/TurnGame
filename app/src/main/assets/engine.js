@@ -106,9 +106,9 @@ var SEASONS = [
   { name: 'Winter', d: 'Ice roads. Attacks cost 1 fuel, but food is cut in half.', atk: 1, food: 0.5 }
 ];
 var DIFF = [
-  { name: 'Easy', d: 'Rivals grow slowly and mostly leave you alone', inc: 0.75, hate: 0.45, start: 0, bonus: 14, grace: 9 },
-  { name: 'Normal', d: 'A fair fight', inc: 1, hate: 0.1, start: 2, bonus: 6, grace: 6 },
-  { name: 'Hard', d: 'Rivals grow fast and come looking for you', inc: 1.2, hate: -0.05, start: 3, bonus: 0, grace: 5 }
+  { name: 'Easy', d: 'Rivals grow slowly and mostly leave you alone', inc: 0.75, hate: 0.45, start: 0, bonus: 14, grace: 9, grow: 0.002 },
+  { name: 'Normal', d: 'A fair fight', inc: 0.92, hate: 0.2, start: 2, bonus: 6, grace: 7, grow: 0.01 },
+  { name: 'Hard', d: 'Rivals grow fast and come looking for you', inc: 1, hate: 0, start: 3, bonus: 0, grace: 5, grow: 0.01 }
 ];
 var RIVALS = [
   { name: 'Refinery Kings', short: 'Kings', home: 10, nerve: 1.35, w: [3, 1, 1], d: 'They like to Rush.' },
@@ -120,8 +120,8 @@ var STARTS = [
   { t: 15, perk: 'bread', tag: 'Tough spot', d: 'Great soil, stuck between two big rivals. +4 food every turn, and 2 extra Enforcers to start.', army: [6, 3, 0] },
   { t: 4, perk: 'gasoline', tag: 'Good first game', d: 'A quiet corner with room to grow. You start with a Rig and extra fuel.', army: [5, 1, 1] },
   { t: 25, perk: 'gas', tag: 'Tough spot', d: 'Natural gas to burn. +3 fuel every turn, and 2 extra Enforcers to start.', army: [6, 3, 0] },
-  { t: 20, perk: 'high', tag: 'Defensive', d: 'Hard to reach. +20% defence everywhere you own.', army: [6, 1, 0] },
-  { t: 7, perk: 'scouts', tag: 'Tactical', d: 'Old radar crews. You read enemy tactics better in every battle.', army: [5, 2, 0] }
+  { t: 20, perk: 'high', tag: 'Defensive', d: 'Hard to reach. +35% defence and +3 scrap a turn, and 2 extra Enforcers to start.', army: [6, 3, 0] },
+  { t: 7, perk: 'scouts', tag: 'Tactical', d: 'Old radar crews. You read enemy tactics better in every battle. 1 extra Enforcer to start.', army: [6, 3, 0] }
 ];
 var PERKS = {
   rush: { name: 'Full Throttle', d: 'Rush does 20% more damage' },
@@ -140,8 +140,13 @@ var PERKS = {
   home: { name: 'Home Ice', d: '+40% defence in any town with an old rink' },
   scouts: { name: 'Long Lookouts', d: 'Read enemy tactics better in battle' }
 };
-var RENOWN = [6, 14, 24, 36, 50, 66, 84, 104];
-var GOAL = 20;
+var RENOWN = [6, 16, 30, 48, 70, 96, 126, 160];
+var PACT = 13; // rivals stop fighting each other once you hold this many
+var TRADES = [
+  { get: [0, 0, 5], give: [0, 15, 0] }, { get: [6, 0, 0], give: [0, 15, 0] }, { get: [0, 0, 5], give: [12, 0, 0] }, { get: [0, 12, 0], give: [10, 0, 0] }
+];
+function trade(S, k) { var t = TRADES[k]; if (!canPay(S, 0, t.give)) return false; pay(S, 0, t.give); pay(S, 0, t.get, -1); return true; }
+var GOAL = 20, RIVAL_SCRAP = 5, BOLD = 0.25;
 
 /* ---------- helpers ---------- */
 function rnd(S) { // mulberry32, kept in the save so reloading does not reroll
@@ -166,18 +171,18 @@ function unitCost(S, f, u) {
   if (u === 1 && has(S, f, 'equip')) c[0] = 7;
   return c;
 }
-function truce(S, a, b) { return a >= 0 && b >= 0 && (S.truce[Math.min(a, b) + '-' + Math.max(a, b)] || 0) >= S.turn; }
-function attackCost(S) { return season(S).atk; }
+function truce(S, a, b) { if (S.pact && a > 0 && b > 0) return true; return a >= 0 && b >= 0 && (S.truce[Math.min(a, b) + '-' + Math.max(a, b)] || 0) >= S.turn; }
+function attackCost(S, f) { return season(S).atk + 5 * (S.f[f].n || 0); } // every extra attack in a turn costs 5 more
 function defBonus(S, i, attacker) {
   var t = S.t[i], b = 0;
   if (TOWNS[i][3] === 'mount') b += 0.25;
   if (t.b.indexOf('walls') >= 0 && !has(S, attacker, 'siege')) b += 0.3;
-  if (has(S, t.o, 'high')) b += 0.2;
+  if (has(S, t.o, 'high')) b += 0.35;
   if (has(S, t.o, 'home') && t.b.indexOf('rink') >= 0) b += 0.4;
   return b;
 }
 function townYield(S, i) {
-  var y = [2, 2, 0], k = KINDS[TOWNS[i][3]].y;
+  var y = [1, 2, 0], k = KINDS[TOWNS[i][3]].y;
   if (TOWNS[i][4]) { y[0] += 2; y[1] += 1; }
   for (var n = 0; n < 3; n++) y[n] += k[n];
   S.t[i].b.forEach(function (b) { for (var n = 0; n < 3; n++) y[n] += BUILD[b].y[n]; });
@@ -195,9 +200,11 @@ function upkeep(S, f) {
 function income(S, f) { // net change next turn
   var g = [3, 4, 2];
   owned(S, f).forEach(function (i) { var y = townYield(S, i); for (var n = 0; n < 3; n++) g[n] += y[n]; });
-  if (f > 0) for (var n = 0; n < 3; n++) g[n] = Math.round(g[n] * DIFF[S.diff].inc);
+  if (f > 0) g[0] += RIVAL_SCRAP;
+  if (f > 0) for (var n = 0; n < 3; n++) g[n] = Math.round(g[n] * (DIFF[S.diff].inc + S.turn * DIFF[S.diff].grow));
   if (has(S, f, 'bread')) g[1] += 4;
   if (has(S, f, 'gas')) g[2] += 3;
+  if (has(S, f, 'high')) g[0] += 3;
   if (has(S, f, 'refine')) g[2] += 3;
   var u = upkeep(S, f);
   return [g[0], g[1] - u[1], g[2] - u[2]];
@@ -213,7 +220,7 @@ function newGame(startIdx, diff, seed) {
   S.f.push({ name: 'You', short: 'You', home: st.t, res: [20 + D.bonus, 16 + D.bonus, 8], alive: true });
   RIVALS.forEach(function (r) { S.f.push({ name: r.name, short: r.short, home: r.home, res: [16, 14, 6], alive: true }); });
   TOWNS.forEach(function (t, i) {
-    var n = 5 + ri(S, 4) + (t[4] ? 4 : 0);
+    var n = 7 + ri(S, 5) + (t[4] ? 4 : 0);
     S.t.push({ o: -1, a: [n, t[4] ? 3 : 1, 0], m: [0, 0, 0], r: 0, b: [] });
   });
   S.f.forEach(function (f, k) {
@@ -257,7 +264,7 @@ function move(S, from, to, army) {
 }
 function canAttack(S, f, to) {
   if (truce(S, f, S.t[to].o)) return 'You have a truce';
-  if (S.f[f].res[2] < attackCost(S)) return 'Not enough fuel';
+  if (S.f[f].res[2] < attackCost(S, f)) return 'Not enough fuel';
   return '';
 }
 function odds(S, from, to, army) { // rough strength ratio
@@ -267,7 +274,7 @@ function odds(S, from, to, army) { // rough strength ratio
 
 /* ---------- battle ---------- */
 function startBattle(S, from, to, army) {
-  var f = S.t[from].o; S.f[f].res[2] -= attackCost(S);
+  var f = S.t[from].o; S.f[f].res[2] -= attackCost(S, f); S.f[f].n = (S.f[f].n || 0) + 1;
   for (var k = 0; k < 3; k++) S.t[from].a[k] -= army[k];
   var B = { from: from, to: to, att: f, def: S.t[to].o, a: [army.slice(), S.t[to].a.slice()], hurt: [0, 0], round: 1, max: 5,
     last: [-1, -1], rattled: [0, 0], duel: false, bonus: defBonus(S, to, f), done: null, log: [], read: null };
@@ -394,7 +401,7 @@ function factionPower(S, f) { return owned(S, f).reduce(function (s, i) { return
 
 /* ---------- turn flow ---------- */
 function collect(S, f) {
-  var inc = income(S, f), r = S.f[f].res, notes = [], k;
+  var inc = income(S, f), r = S.f[f].res, notes = [], k; S.f[f].n = 0;
   for (k = 0; k < 3; k++) r[k] += inc[k];
   if (r[1] < 0) {
     var gone = Math.ceil(-r[1] / 2), list = owned(S, f), n = 0; r[1] = 0;
@@ -453,15 +460,17 @@ function* aiTurn(S, f) {
   }
   // attack
   for (var tries = 0; tries < (f ? 1 + (S.diff > 1 || S.turn > 24 ? 1 : 0) : 2) && !S.over; tries++) {
-    if (r[2] < attackCost(S)) break;
+    if (r[2] < attackCost(S, f)) break;
     var best = null;
     owned(S, f).forEach(function (i) {
-      var army = ready(S, i), keep = threat(S, f, i) > 6 ? Math.min(army[0], 2) : 0; army[0] -= keep;
+      var army = ready(S, i), here = power(S.t[i].a), stay = here - power(army), want = Math.max(threat(S, f, i) * 0.4, i === S.f[f].home ? 5 : 1);
+      for (var u = 0; u < 3; u++) while (army[u] > 0 && stay < want) { army[u]--; stay += UNITS[u].pow; } // leave someone home
       if (power(army) < 3) return;
       MAP.nb[i].forEach(function (j) {
         var o = S.t[j].o; if (o === f || truce(S, f, o)) return;
-        var q = odds(S, i, j, army), need = P.nerve + (o === 0 ? D.hate : 0);
+        var q = odds(S, i, j, army), need = P.nerve + (o === 0 ? D.hate : o < 0 ? -BOLD : 0);
         if (f && o >= 0 && owned(S, o).length >= 12) need -= 0.2;
+        if (f && o === 0 && S.pact) need -= 0.15;
         if (o === 0 && S.turn < D.grace) return;
         if (o >= 0 && S.turn < 5) need += 0.6;
         if (q < need) return;
@@ -476,10 +485,12 @@ function* aiTurn(S, f) {
     if (B.done === 'att' && B.def === 0 && !B.start[1]) yield { type: 'took', i: best.j, f: f, from: 0 };
     if (!B.done) auto(S, B);
   }
-  // march idle troops toward the front
-  owned(S, f).forEach(function (i) {
-    if (frontier(S, f, i)) return;
-    var a = ready(S, i); if (!count(a)) return;
+  marchIdle(S, f);
+}
+function idle(S, f) { return owned(S, f).filter(function (i) { return !frontier(S, f, i) && count(ready(S, i)); }); }
+function marchIdle(S, f) { // one step toward the nearest border town
+  idle(S, f).forEach(function (i) {
+    var a = ready(S, i);
     var seen = {}, q = [[i, -1]]; seen[i] = 1;
     while (q.length) {
       var c = q.shift();
@@ -489,11 +500,11 @@ function* aiTurn(S, f) {
   });
 }
 function* endTurn(S) {
-  S.lastTurn = S.log.length;
+  if (!S.pact && !S.endless && S.diff && owned(S, 0).length >= PACT && S.f.filter(function (f, k) { return k && f.alive; }).length > 1) { S.pact = true; yield { type: 'pact' }; }
   for (var f = 1; f < S.f.length; f++) if (S.f[f].alive && !S.over) { yield { type: 'turn', f: f }; yield* aiTurn(S, f); }
   if (S.over) return;
   // drifters slowly regroup
-  S.t.forEach(function (t) { if (t.o < 0 && S.turn % 4 === 0 && power(t.a) < 16) t.a[0]++; });
+  S.t.forEach(function (t) { if (t.o < 0 && S.turn % 4 === 0 && power(t.a) < 12) t.a[0]++; });
   var before = season(S); S.turn++;
   var notes = collect(S, 0);
   yield { type: 'dawn', notes: notes, season: season(S) !== before };
@@ -560,7 +571,7 @@ var EVENTS = [
 function eventBlock(S, c) { return c.need && !canPay(S, 0, c.need) ? 'Not enough supplies' : ''; }
 function answerEvent(S, k) { var c = EVENTS[S.event].c[k]; if (eventBlock(S, c)) return null; var r = c.go(S); S.event = null; return r; }
 
-root.Engine = { TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
+root.Engine = { trade: trade, TRADES: TRADES, PACT: PACT, idle: idle, marchIdle: marchIdle, canPay: canPay, TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
   STARTS: STARTS, PERKS: PERKS, RENOWN: RENOWN, GOAL: GOAL, EVENTS: EVENTS, power: power, count: count, season: season, year: year, owned: owned,
   slots: slots, unitCost: unitCost, truce: truce, attackCost: attackCost, defBonus: defBonus, townYield: townYield, income: income, fname: fname,
   newGame: newGame, recruitCap: recruitCap, canRecruit: canRecruit, recruit: recruit, canBuild: canBuild, build: build, ready: ready, move: move,

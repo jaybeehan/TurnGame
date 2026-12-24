@@ -13,20 +13,26 @@ function check(S) {
   S.f.forEach(f => f.res.forEach(r => { if (!Number.isFinite(r) || r < 0) throw new Error('bad stores ' + f.name + ' ' + f.res); }));
   JSON.parse(JSON.stringify(S));
 }
+// The same planner that drives watch mode sits in the player's seat.
+global.window = { Engine: E }; global.location = { search: '' }; global.document = { getElementById: () => ({ style: {} }) };
+require('../app/src/main/assets/watch.js'); const decide = window._decide;
+const spread = [[0, 0], [0, 0]];
 function play(start, diff, seed) {
   let S = E.newGame(start, diff, seed);
   while (!S.over && S.turn < MAX) {
-    // collect() already ran for the player, so give back what the shared AI code collects
-    const keep = S.f[0].res.slice(), a = S.t.map(t => t.a.slice());
-    const g = E.aiTurn(S, 0); let first = true;
-    const inc = E.income(S, 0); S.f[0].res = keep.map((v, k) => v - inc[k]);
-    if (S.f[0].res[1] + inc[1] < 0 || S.f[0].res[2] + inc[2] < 0) S.f[0].res = keep.slice();
-    for (const _ of g) { }
-    let o; while ((o = E.makeOffer(S))) E.takePerk(S, o[0]);
+    let p = decide(S, true), n = 0;
+    while (!p.end && !S.over && n++ < 400) {
+      if (p.a === 'attack') E.auto(S, E.startBattle(S, p.i, p.j, p.army));
+      else if (p.a === 'march') E.move(S, p.i, p.j, E.ready(S, p.i));
+      else if (!(p.a === 'build' ? E.build(S, 0, p.i, p.w) : p.a === 'trade' ? E.trade(S, p.k) : E.recruit(S, 0, p.i, p.u))) throw new Error('planner made an illegal move ' + p.say);
+      let o; while ((o = E.makeOffer(S))) E.takePerk(S, o[0]);
+      check(S); p = decide(S);
+    }
+    if (n >= 400) throw new Error('planner never ends its turn');
     if (S.event !== null) { const c = E.EVENTS[S.event].c.findIndex(c => !E.eventBlock(S, c)); if (c < 0) throw new Error('event with no legal choice'); E.answerEvent(S, c); }
-    E.checkOver(S); check(S);
     if (S.over) break;
     for (const s of E.endTurn(S)) if (s.type === 'battle') E.auto(S, s.B);
+    if (S.turn === 10 || S.turn === 20) { const k = S.turn / 10 - 1; spread[k][0] += [1,2,3,4].reduce((a, f) => a + E.owned(S, f).length, 0); spread[k][1]++; }
     check(S); S = JSON.parse(JSON.stringify(S)); // same as save and load
   }
   return S;
@@ -36,3 +42,4 @@ for (let d = 0; d < 3; d++) for (let s = 0; s < E.STARTS.length; s++) {
   for (let n = 0; n < N; n++) { const S = play(s, d, 1000 * d + 100 * s + n * 7919); turns += S.turn; if (S.over) { S.over.win ? win++ : loss++; if (!S.over.win && E.owned(S, 0).length) rival++; } }
   console.log(E.DIFF[d].name.padEnd(7), E.TOWNS[E.STARTS[s].t][0].padEnd(15), `won ${win} lost ${loss} (rival reached goal ${rival}) unfinished ${N - win - loss}, avg turns ${(turns / N).toFixed(0)}`);
 }
+console.log('towns held by all rivals together: turn 10:', (spread[0][0] / spread[0][1]).toFixed(1), ' turn 20:', (spread[1][0] / spread[1][1]).toFixed(1));

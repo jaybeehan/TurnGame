@@ -17,28 +17,30 @@ function decide(S) {
       if (S.t[j].o === 0 || tried[i + '>' + j] || E.canAttack(S, 0, j)) return;
       var q = E.odds(S, i, j, a); if (q < 1.25) return;
       var v = Math.min(q, 3) + (E.slots(j) > 2 ? 1 : 0) + (S.t[j].o > 0 ? 0.7 : 0);
-      if (!best || v > best.v) best = { v: v, i: i, say: 'Attacking ' + nm(j) + ' from ' + nm(i), key: i + '>' + j, go: ['March or attack', 'Attack ' + nm(j), 'Attack'] };
+      if (!best || v > best.v) best = { v: v, i: i, say: 'Attacking ' + nm(j) + ' from ' + nm(i), key: i + '>' + j, a: 'attack', j: j, army: a, go: ['March or attack', 'Attack ' + nm(j), 'Attack'] };
     });
   });
   if (best) return best;
   for (var n = 0; n < mine.length; n++) {
     var i = mine[n]; if (S.t[i].b.length >= E.slots(i)) continue;
     var w = inc[1] < 4 ? 'farm' : inc[2] < 4 ? 'still' : S.turn > 5 && !mine.some(function (j) { return S.t[j].b.indexOf('garage') >= 0; }) ? 'garage' : 'scrap';
-    if (!E.canBuild(S, 0, i, w)) return { i: i, say: 'Building a ' + E.BUILD[w].name.toLowerCase() + ' in ' + nm(i), key: 'b' + i + S.t[i].b.length, go: ['Build', E.BUILD[w].name] };
+    if (!E.canBuild(S, 0, i, w)) return { i: i, say: 'Building a ' + E.BUILD[w].name.toLowerCase() + ' in ' + nm(i), key: 'b' + i + S.t[i].b.length, a: 'build', w: w, go: ['Build', E.BUILD[w].name] };
   }
   var front = mine.filter(function (i) { return Z.nb[i].some(function (j) { return S.t[j].o !== 0; }); }).sort(function (a, b) { return E.power(S.t[b].a) - E.power(S.t[a].a); });
   if (r[1] + 3 * inc[1] > 5) for (n = 0; n < front.length; n++) for (var u = 2; u >= 0; u--)
-    if (!E.canRecruit(S, 0, front[n], u) && (u !== 2 || inc[2] > 1)) return { i: front[n], say: 'Recruiting in ' + nm(front[n]), go: ['Recruit', E.UNITS[u].name] };
+    if (!E.canRecruit(S, 0, front[n], u) && (u !== 2 || inc[2] > 1)) return { i: front[n], say: 'Recruiting in ' + nm(front[n]), a: 'recruit', u: u, go: ['Recruit', E.UNITS[u].name] };
   for (n = 0; n < mine.length; n++) {
     i = mine[n]; if (front.indexOf(i) >= 0 || !E.count(E.ready(S, i))) continue;
     var seen = {}, q = [[i, -1]]; seen[i] = 1;
     while (q.length) {
-      var c = q.shift(); if (c[1] >= 0 && front.indexOf(c[0]) >= 0) return { i: i, say: 'Moving troops up to the front', key: 'm' + i, go: ['March or attack', 'March to ' + nm(c[1]), 'March'] };
+      var c = q.shift(); if (c[1] >= 0 && front.indexOf(c[0]) >= 0) return { i: i, say: 'Moving troops up to the front', key: 'm' + i, a: 'march', j: c[1], go: ['March or attack', 'March to ' + nm(c[1]), 'March'] };
       Z.nb[c[0]].forEach(function (j) { if (!seen[j] && S.t[j].o === 0) { seen[j] = 1; q.push([j, c[1] < 0 ? j : c[1]]); } });
     }
   }
+  if (r[1] > 60 && inc[1] > 0 && r[2] < 14 && E.canPay(S, 0, E.TRADES[0].give)) return { menu: ['Trade', 0, 'Done'], a: 'trade', k: 0, say: 'Trading spare food for fuel' };
   return { end: true, say: 'Nothing left to do. Ending the turn' };
 }
+window._decide = function (S, reset) { if (reset) tried = {}; var p = decide(S); if (p.key) tried[p.key] = 1; return p; };
 function toward(a, b) { // first arrow press on the shortest path across the map
   var q = [[a, null]], seen = {}; seen[a] = 1;
   while (q.length) { var c = q.shift(); if (c[0] === b) return c[1]; ['up', 'down', 'left', 'right'].forEach(function (k) { var n = window._neighbour(c[0], k); if (n >= 0 && !seen[n]) { seen[n] = 1; q.push([n, c[1] || k]); } }); }
@@ -53,7 +55,8 @@ function step() {
     var want = m.idx, open = m.items.map(function (x, k) { return x.dis ? -1 : k; }).filter(function (k) { return k >= 0; });
     if (m.want === undefined || m.want >= m.items.length || m.items[m.want].dis) {
       if (m.draw && m.items.length > 1) { var b = m.battle; m.want = E.bestTactic(S, b, 1 - E.foeSide(b)); say('Reading the enemy, then picking ' + E.TACTICS[m.want].name); }
-      else if (/^Turn/.test(m.title || '') && m.items.length > 3) m.want = 0;
+      else if (/^Turn/.test(m.title || '') && m.items.length > 3) m.want = plan && plan.menu ? 2 : 0;
+      else if (m.title === 'Trade') { m.want = plan && plan.menu ? 0 : 4; plan = null; }
       else m.want = m.items.length > 1 && !/under attack|yours/.test(m.title) ? open[Math.floor(Math.random() * open.length)] : open[0];
       return m.fresh ? 1.5 : (m.fresh = 1, 3);
     }
@@ -62,6 +65,7 @@ function step() {
   }
   if (d.busy) { say('The rivals are moving'); return 1; }
   if (!plan) { plan = decide(S); say(plan.say); if (plan.key) tried[plan.key] = 1; plan.go = plan.go || []; return 1; }
+  if (plan.menu) { if (P.map) press('back'); return 1.5; }
   if (plan.end) { if (P.map) { press('back'); } else press('back'); plan = P.map ? null : plan; return 1.5; }
   if (P.map) {
     if (!plan.go.length) { plan = null; return 0.5; }

@@ -14,7 +14,7 @@ b{font-weight:700}
 #legend svg{width:34px;height:34px;margin-right:14px;flex:none}
 #legend span{color:var(--dim);margin-left:12px}
 #legend .out{opacity:.4;text-decoration:line-through}
-#banner{position:absolute;left:300px;top:500px;width:600px;padding:22px 30px;background:var(--bone);color:var(--bg);font:800 46px/1.1 C;text-align:center;display:none}
+#banner{position:absolute;left:56px;bottom:72px;max-width:540px;padding:10px 20px;background:var(--bone);color:var(--bg);font:800 38px/1.08 C;display:none}
 #panel{position:absolute;left:1210px;top:44px;width:662px;height:992px;display:flex;flex-direction:column}
 .season{font:800 62px/1 C;display:flex;justify-content:space-between;align-items:baseline}
 .season small{font:600 32px/1 C;color:var(--dim)}

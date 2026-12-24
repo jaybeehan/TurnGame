@@ -32,6 +32,8 @@ A gamepad works too (D-pad, A, B, Start).
 
 - Hold 20 of 28 towns, or wipe out all four rivals.
 - Scrap pays for troops and buildings, food feeds people, fuel pays for attacks.
+- Each extra attack in the same turn costs 5 more fuel. Spare food or scrap can be traded.
+- At 13 towns, the rivals stop fighting each other and team up against you (Normal and Hard).
 - Seasons matter. Winter halves food but makes attacks nearly free.
 - Battles run up to five rounds of Rush, Hold and Flank, with a read on what the enemy is likely to do.
 - Five starting towns, three difficulty levels, three save slots, autosave after every order.
@@ -45,7 +47,9 @@ The game is plain JavaScript in `app/src/main/assets`:
 
 Open `app/src/main/assets/index.html` in Chrome to play on a computer: arrow keys, Enter and Esc.
 
-`node tests/sim.js` plays hundreds of campaigns to check balance. `python3 tests/ui.py out` plays the real screens with only remote keys.
+Choose **Watch a game** on the title screen, or open `index.html?watch`, to see it play itself. Watching never touches your saves.
+
+`python3 tests/play.py out` plays 10 full campaigns through the real screens and reports problems. `node tests/sim.js` plays hundreds of campaigns to check balance. `python3 tests/ui.py out` plays the real screens with only remote keys.
 
 Every push to `main` builds the APK on GitHub, tests it on an Android TV emulator and publishes a release.
 

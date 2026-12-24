@@ -12,7 +12,7 @@ JS = """()=>{const d=_dbg(),S=d.S,E=Engine,m=d.M[d.M.length-1],o={busy:d.busy,cu
  map:!!(d.P&&d.P.map),items:d.P?d.P.items.map(i=>[i.l,!!i.dis]):[],idx:d.P?d.P.idx:0,turn:S?S.turn:-1};
  if(S){o.res=S.f[0].res;o.inc=E.income(S,0);o.own=S.f.map((f,k)=>E.owned(S,k).length);o.over=S.over;o.perks=S.perks;o.renown=S.renown;o.stats=S.stats;o.event=S.event}return o}"""
 PLAN = """([thr,bld])=>{const S=_dbg().S,E=Engine,Z=E.MAP;let best=null;
- for(const i of E.owned(S,0)){const a=E.ready(S,i);if(a[0]>0&&E.count(a)>1)a[0]--;if(!E.count(a))continue;for(const j of Z.nb[i]){if(S.t[j].o===0||E.canAttack(S,0,j))continue;const q=E.odds(S,i,j,a);if(q<thr)continue;const v=Math.min(q,3)+(E.slots(j)>2?1:0)+(S.t[j].o>0?.7:0);if(!best||v>best.v)best={k:'attack',i,j,v}}}
+ for(const i of E.owned(S,0)){const a=E.ready(S,i);if(a[0]>0&&E.count(a)>1&&E.count(a)===E.count(S.t[i].a))a[0]--;if(!E.count(a))continue;for(const j of Z.nb[i]){if(S.t[j].o===0||E.canAttack(S,0,j))continue;const q=E.odds(S,i,j,a);if(q<thr)continue;const v=Math.min(q,3)+(E.slots(j)>2?1:0)+(S.t[j].o>0?.7:0);if(!best||v>best.v)best={k:'attack',i,j,v}}}
  if(best)return best;const inc=E.income(S,0),r=S.f[0].res,mine=E.owned(S,0);
  if(bld)for(const i of mine){if(S.t[i].b.length>=E.slots(i))continue;const w=inc[1]<4?'farm':inc[2]<4?'still':!mine.some(j=>S.t[j].b.includes('garage'))&&S.turn>5?'garage':'scrap';if(!E.canBuild(S,0,i,w))return {k:'build',i,w:E.BUILD[w].name}}
  const front=mine.filter(i=>Z.nb[i].some(j=>S.t[j].o!==0)).sort((a,b)=>E.power(S.t[b].a)-E.power(S.t[a].a));
@@ -54,7 +54,6 @@ with sync_playwright() as p:
                 if t == 'BATTLE':
                     lab = [x[0] for x in m['n']]
                     if lab == ['Continue']: key('Enter'); continue
-                    k = pg.evaluate("()=>{const m=_dbg().M,B=window._battle;return -1}")
                     bars = [int(x.rstrip('%')) for x in pg.eval_on_selector_all('.read em', 'e=>e.map(x=>x.textContent)')]
                     top = bars.index(max(bars)); k = {0: 1, 1: 2, 2: 0}[top] if style == 'read' else rng.randint(0, 2)
                     key('ArrowRight' if k >= m['idx'] else 'ArrowLeft', abs(k - m['idx'])); key('Enter')
@@ -65,7 +64,7 @@ with sync_playwright() as p:
                 if not ok: issues['window with nothing to choose: ' + t] += 1; break
                 k = rng.choice(ok) if len(ok) > 1 else ok[0]
                 key('ArrowRight' if m['cols'] else 'ArrowDown', (k - m['idx']) % len(m['n'])) if not m['cols'] or k >= m['idx'] else key('ArrowLeft', m['idx'] - k); key('Enter'); continue
-            if s['busy']: key('Enter'); pg.wait_for_timeout(15); continue
+            if s['busy']: pg.wait_for_timeout(40); continue
             if not s['map']: issues['left in a submenu: ' + str(s['items'][:1])] += 1; key('Escape'); continue
             if s['turn'] != last:
                 if last and acts == 0: quiet += 1
@@ -73,7 +72,7 @@ with sync_playwright() as p:
                 if s['turn'] in (10, 20): pg.screenshot(path=f'{out}/g{g}_t{s["turn"]}.png')
             if s['turn'] > 90: end = s; break
             if tr and s['turn'] - truce_turn > 7 and s['res'][0] > 40:
-                truce_turn = s['turn']; key('Escape'); key('ArrowDown'); key('Enter'); q = S()['modal']
+                truce_turn = s['turn']; key('Escape'); key('ArrowDown', 3); key('Enter'); q = S()['modal']
                 a = [i for i, x in enumerate(q['n'][:4]) if not x[1]]; tgt = a[0] if a else 4
                 key('ArrowUp', q['idx'] - tgt); key('Enter')
                 if a: bt['truces'] += 1; key('Escape')
