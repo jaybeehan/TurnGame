@@ -132,7 +132,7 @@ function drawModal() {
   var rows = m.items.map(function (it, k) { return rowHtml(it, k === m.idx); }).join('');
   el.innerHTML = '<div class="box"><h1>' + m.title + '</h1><div class="t">' + (m.text || '') + '</div>' + (m.cols ? '<div class="cols" style="grid-template-columns:repeat(' + m.cols + ',1fr)">' + rows + '</div>' : rows) + '</div>';
 }
-function openModal(m) { m.idx = m.idx || 0; M.push(m); draw(); }
+function openModal(m) { console.log('DEADICE window ' + (m.title || 'battle')); m.idx = m.idx || 0; M.push(m); draw(); }
 function closeModal(m) { var k = M.indexOf(m); if (k >= 0) M.splice(k, 1); draw(); }
 function ask(title, text, items, more) { // resolves with the index chosen; Back picks `back` when given
   return new Promise(function (res) {
@@ -314,7 +314,7 @@ async function finale() {
 function wait(ms) { return new Promise(function (r) { var t = 0, h = setInterval(function () { t += 40; if (t >= ms || skip) { clearInterval(h); r(); } }, 40); }); }
 function banner(t, c) { var b = $('banner'); b.style.display = t ? 'block' : 'none'; b.innerHTML = t || ''; b.style.background = c || ''; }
 async function endTurn() {
-  busy = true; skip = false; mapView(); $('hint').innerHTML = '<b>OK</b> skip ahead';
+  console.log('DEADICE end turn ' + S.turn); busy = true; skip = false; mapView(); $('hint').innerHTML = '<b>OK</b> skip ahead';
   var was = S.turn, dawn = null, slow = opt.fast ? 0.35 : 1;
   for (var st of E.endTurn(S)) {
     if (st.type === 'turn') { banner(S.f[st.f].name, COL[st.f]); if (!skip) await wait(420 * slow); }

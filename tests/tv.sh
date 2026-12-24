@@ -13,7 +13,8 @@ sleep 3; adb exec-out screencap -p > tv-1-title.png
 key $OK $DOWN $OK $OK          # new campaign, Grande Prairie, Normal
 key $OK $OK $OK $OK            # how to play
 sleep 1; adb exec-out screencap -p > tv-2-map.png
-key $BACK $OK; sleep 12        # end turn
+key $BACK $OK                  # end turn
+for i in $(seq 30); do adb logcat -d -s DeadIce | grep -q 'saved turn 2' && break; sleep 2; done
 adb exec-out screencap -p > tv-3-turn2.png
 adb logcat -d -s DeadIce
 adb logcat -d -s DeadIce | grep -q 'font true'
