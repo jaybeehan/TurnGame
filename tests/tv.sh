@@ -17,6 +17,9 @@ key $BACK $OK                  # end turn
 for i in $(seq 30); do adb logcat -d -s DeadIce | grep -q 'saved turn 2' && break; sleep 2; done
 adb exec-out screencap -p > tv-3-turn2.png
 adb logcat -d -s DeadIce
+date; adb shell date; adb shell pidof $P || echo 'APP IS NOT RUNNING'
+adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumed' || true
+adb logcat -d | grep -iE 'deadice|chromium|FATAL|crash|SIG|lowmem|lmkd|DEBUG' | grep -v 'I DeadIce' | tail -60 | sed 's/^/DIAG /'
 adb logcat -d -s DeadIce | grep -q 'font true'
 adb logcat -d -s DeadIce | grep -q 'saved turn 2'
 adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 8
