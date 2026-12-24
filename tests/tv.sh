@@ -4,6 +4,9 @@ set -e
 P=ca.jaybeehan.deadice
 key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 1; done; }
 OK=KEYCODE_DPAD_CENTER; DOWN=KEYCODE_DPAD_DOWN; BACK=KEYCODE_BACK
+# A fresh emulator updates Google Play services, which restarts apps mid-test. Go offline first.
+adb shell svc wifi disable; adb shell svc data disable; adb shell pm disable-user --user 0 com.android.vending || true
+sleep 30
 adb install -r DeadIce.apk
 adb logcat -c
 adb shell am start -W -c android.intent.category.LEANBACK_LAUNCHER -a android.intent.action.MAIN -n $P/.MainActivity
@@ -17,9 +20,6 @@ key $BACK $OK                  # end turn
 for i in $(seq 30); do adb logcat -d -s DeadIce | grep -q 'saved turn 2' && break; sleep 2; done
 adb exec-out screencap -p > tv-3-turn2.png
 adb logcat -d -s DeadIce
-date; adb shell date; adb shell pidof $P || echo 'APP IS NOT RUNNING'
-adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumed' || true
-adb logcat -d -b all | grep -E 'Killing|Force stopping|has died|died|am_kill|am_crash|am_proc_died|AndroidRuntime|F DEBUG|F libc|Fatal signal|ackage.*webview|installPackage|PACKAGE_REPLACED|lowmemorykiller' | tail -60 | sed 's/^/DIAG /' || true
 adb shell dumpsys activity exit-info $P | head -30 | sed 's/^/DIAG /'
 adb logcat -d -s DeadIce | grep -q 'font true'
 adb logcat -d -s DeadIce | grep -q 'saved turn 2'
