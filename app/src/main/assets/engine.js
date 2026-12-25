@@ -406,6 +406,7 @@ function truceTerms(S, r) {
 function truceBlock(S, r) {
   var T = truceTerms(S, r), until = S.truce['0-' + r] || 0;
   if (!S.f[r].alive) return 'Wiped out';
+  if (S.practice) return 'Not in the practice game';
   if (r === 5) return 'No truce with them';
   if (owned(S, r).length >= GOAL - 5) return 'They are winning. No deal.';
   if (until >= S.turn) return 'Truce for ' + (until - S.turn + 1) + ' more turn' + (until > S.turn ? 's' : '');
@@ -556,7 +557,25 @@ function marchIdle(S, f) { // one step toward the nearest border town
     }
   });
 }
+/* Practice game: the real rules on a small, rigged board. One weak rival, no surprises, nothing saved. */
+function newPractice(seed) {
+  var S = newGame(1, 0, seed); S.practice = 1; S.endless = true; S.coach = {};
+  S.f.forEach(function (f, k) { if (k > 1) { f.alive = false; S.t[f.home].o = -1; S.t[f.home].b = []; S.t[f.home].a = [14, 3, 0]; } });
+  S.f[0].res = [30, 40, 24]; S.t[4].a = [5, 1, 1];
+  [0, 2, 9].forEach(function (i) { S.t[i].a = [4, 0, 0]; });
+  S.t[5].a = [6, 1, 0]; S.t[10].a = [7, 1, 0]; // Slave Lake, then Edmonton
+  return S;
+}
+function* practiceTurn(S) {
+  yield { type: 'turn', f: 1 };
+  if (S.f[1].alive && S.t[5].o === 0 && !S.coach.d) { // the one attack, on cue
+    S.coach.d = 1; S.f[1].res[2] = 50; S.t[10].a = [7, 1, 0]; S.t[10].m = [0, 0, 0]; var B = startBattle(S, 10, 5, [5, 0, 0]);
+    if (B.done) yield { type: 'took', i: 5, f: 1, from: 0 }; else { yield { type: 'battle', B: B }; auto(S, B); }
+  }
+  S.turn++; yield { type: 'dawn', notes: collect(S, 0), season: false, threat: null };
+}
 function* endTurn(S) {
+  if (S.practice) { yield* practiceTurn(S); return; }
   if (!S.pact && !S.endless && S.diff && owned(S, 0).length >= PACT && S.f.filter(function (f, k) { return k && f.alive; }).length > 1) { S.pact = true; yield { type: 'pact' }; }
   if (S.landAt && !S.landed && S.turn >= S.landAt) yield { type: 'land', r: land(S) };
   else if (S.landed && S.f[5].alive && (S.turn - S.landed) % LONG.wave === 0 && (S.turn - S.landed) / LONG.wave <= LONG.waves) {
@@ -637,7 +656,7 @@ function eventBlock(S, c) { return c.need && !canPay(S, 0, c.need) ? 'Not enough
 function answerEvent(S, k) { var c = EVENTS[S.event].c[k]; if (eventBlock(S, c)) return null; var r = c.go(S); S.event = null; return r; }
 
 RIVALS.push(CONVOY); // after the maps above, so newGame starts with the first four only
-root.Engine = { menace: menace, answerPlea: answerPlea, forecast: forecast, yieldNext: yieldNext, LONG: LONG, rally: rally, BREAK: BREAK, trade: trade, TRADES: TRADES, PACT: PACT, idle: idle, marchIdle: marchIdle, canPay: canPay, TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
+root.Engine = { newPractice: newPractice, menace: menace, answerPlea: answerPlea, forecast: forecast, yieldNext: yieldNext, LONG: LONG, rally: rally, BREAK: BREAK, trade: trade, TRADES: TRADES, PACT: PACT, idle: idle, marchIdle: marchIdle, canPay: canPay, TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
   STARTS: STARTS, PERKS: PERKS, RENOWN: RENOWN, GOAL: GOAL, EVENTS: EVENTS, power: power, count: count, season: season, year: year, owned: owned,
   slots: slots, unitCost: unitCost, truce: truce, attackCost: attackCost, defBonus: defBonus, townYield: townYield, income: income, fname: fname,
   newGame: newGame, recruitCap: recruitCap, canRecruit: canRecruit, recruit: recruit, canBuild: canBuild, build: build, ready: ready, move: move,

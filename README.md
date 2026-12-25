@@ -21,6 +21,10 @@ New versions install over the old one and keep your saves.
 
 The same APK works. Open the download address in the phone's browser and install it. Phones get their own layouts, upright and sideways, with bigger text and touch controls: tap a town, then tap what to do. Saves stay on each device.
 
+## Learning it
+
+**Practice game** on the title screen is a short real match, about five minutes, that teaches each part of the game by having you do it. It never touches your saves.
+
 ## Controls
 
 | Button | What it does |

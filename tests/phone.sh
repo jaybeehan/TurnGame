@@ -37,5 +37,6 @@ turn() { adb shell settings put system accelerometer_rotation 0; adb shell setti
 turn 1; shot sideways; R=$(log | grep -c 'DEADICE ready'); [ "$R" = 1 ] || { echo "NOT KEPT: turning the phone restarted the game"; exit 1; }
 tap 'Menu'; shot sideways_menu; adb shell input keyevent KEYCODE_BACK; sleep 1; turn 0; shot upright_again
 adb shell am force-stop $P; adb logcat -c; adb shell am start -W -n $P/.MainActivity; has 'DEADICE ready'; sleep 4; tap 'Continue'; has 'loaded turn 2'; shot continued
+tap 'Menu'; tap 'Save and quit'; tap 'Practice game'; shot practice
 if log | grep -iE 'Uncaught|TypeError|SyntaxError|ReferenceError'; then exit 1; fi
 echo "PHONE test passed"

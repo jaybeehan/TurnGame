@@ -29,11 +29,12 @@ adb shell am force-stop $P; adb logcat -c; launch; has 'DEADICE ready'; sleep 3;
 key $OK; has 'loaded turn 2'
 key $BACK $DOWN $DOWN $DOWN $DOWN $DOWN $DOWN $OK; sleep 1; shot settings; key $BACK
 adb shell am force-stop $P; adb logcat -c; launch; has 'DEADICE ready'; sleep 3
-key $DOWN $DOWN $DOWN; shot title_watch; key $OK; key $RIGHT $RIGHT         # watch mode plays a real game on the TV
+key $DOWN $DOWN $DOWN $DOWN; shot title_watch; key $OK; key $RIGHT $RIGHT         # watch mode plays a real game on the TV
 for i in $(seq 14); do sleep 5; shot watch; done
 has 'end turn [2-9]' 60
 key $BACK; has 'watch stopped' 5; sleep 6; shot title_again                # the real campaign must still be there
 adb logcat -c; key $OK; has 'loaded turn 2'; key $BACK $UP $OK; sleep 2; shot title_quit
+key $DOWN $DOWN $OK; sleep 1; shot practice_map; key $BACK $UP $OK; sleep 2; shot title_after_practice
 key $BACK; sleep 4; adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q $P && { echo "Back on the title should leave the app"; exit 1; }
 if log | grep -iE 'Uncaught|TypeError|SyntaxError|ReferenceError'; then exit 1; fi
 python3 tests/tvcheck.py tv-*.png

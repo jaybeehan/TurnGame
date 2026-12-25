@@ -7,7 +7,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--no-sandbox']); pg = b.new_page(viewport={'width': 1920, 'height': 1080}); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e))); pg.goto(url); pg.wait_for_timeout(200)
     pg.evaluate("localStorage.setItem('deadice.slot0','KEEP')")
-    pg.keyboard.press('ArrowDown'); pg.keyboard.press('Enter'); pg.wait_for_timeout(300)
+    pg.keyboard.press('ArrowDown'); pg.keyboard.press('ArrowDown'); pg.keyboard.press('Enter'); pg.wait_for_timeout(300)
     for _ in range(3): pg.keyboard.press('ArrowRight')
     t0 = time.time(); last = None; same = 0; n = 0; best = 0
     while time.time() - t0 < secs and not errs:

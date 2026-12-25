@@ -21,7 +21,7 @@ var mem = {};
 function put(k, v) { mem[k] = v; try { if (window.Native) window.Native.save(k, v); else localStorage.setItem('deadice.' + k, v); } catch (e) { } }
 function get(k) { try { var v = window.Native ? window.Native.load(k) : localStorage.getItem('deadice.' + k); return v || mem[k] || ''; } catch (e) { return mem[k] || ''; } }
 function readSlot(n) { try { var s = JSON.parse(get('slot' + n)); return s && s.v === 1 ? s : null; } catch (e) { return null; } }
-function save() { if (S && !window._noSave) { put('slot' + slot, JSON.stringify(S)); put('last', String(slot)); console.log('DEADICE saved turn ' + S.turn); } }
+function save() { if (S && !S.practice && !window._noSave) { put('slot' + slot, JSON.stringify(S)); put('last', String(slot)); console.log('DEADICE saved turn ' + S.turn); } }
 var opt = { sound: 1, fast: 0, size: 100 };
 try { var o0 = JSON.parse(get('opt') || '{}'); for (var ok in o0) opt[ok] = o0[ok]; } catch (e) { }
 
@@ -113,7 +113,7 @@ function drawMap() {
     top += '<path d="M' + x1 + ' ' + y1 + 'L' + hx + ' ' + hy + '" stroke="' + BG + '" stroke-width="22"/><path d="M' + x1 + ' ' + y1 + 'L' + hx + ' ' + hy + '" stroke="#fff" stroke-width="12"/><polygon fill="#fff" stroke="' + BG + '" stroke-width="4" points="' + [x2, y2, hx - uy * 24, hy + ux * 24, hx + uy * 24, hy - ux * 24].join(' ') + '"/>';
   }
   layer(0, base); layer(1, o); layer(2, top);
-  $('legend').innerHTML = !S ? '' : S.f.map(function (f, k) {
+  $('legend').innerHTML = !S ? '' : (S.practice ? S.f.slice(0, 2) : S.f).map(function (f, k) {
     var n = E.owned(S, k).length;
     return '<div class="' + (f.alive ? '' : 'out') + '"><svg viewBox="0 0 48 48">' + badge(k, 24, 24, 17) + '</svg>' + f.name + '<span>' + n + (E.truce(S, 0, k) && k ? ', truce' : '') + '</span></div>';
   }).join('');
@@ -124,8 +124,9 @@ function sign(n) { return n >= 0 ? '+' + n : '−' + (-n); }
 function price(c) { var r = []; ['scrap', 'food', 'fuel'].forEach(function (n, k) { if (c[k]) r.push(c[k] + ' ' + n); }); return r.join(', '); }
 function topHtml() {
   var s = E.season(S), n = E.owned(S, 0).length, inc = E.forecast(S, 0), r = S.f[0].res;
+  if (S.practice) n = 0;
   return '<div class="season"><span>' + s.name + '</span><small>Year ' + E.year(S) + ', turn ' + S.turn + '</small></div><div class="sd">' + (E.rally(S) && !S.f[0].n ? '<b class="up">Backs to the wall: extra supplies, +25% defence.</b>' : S.f[0].n ? 'Your next attack this turn costs ' + E.attackCost(S, 0) + ' fuel.' : s.d) + '</div>' +
-    '<div>' + (S.landed && !S.endless ? (S.f[5].alive ? '<b class="dn">Convoy towns left: ' + E.owned(S, 5).length + '.</b> ' : '') + 'You hold ' : S.landAt && !S.landed ? '<b class="dn">The Convoy lands in ' + (S.landAt - S.turn + 1) + (S.landAt === S.turn ? ' turn' : ' turns') + '.</b> You hold ' : '') + '<b>' + n + '</b>' + (S.endless ? ' towns held' : ' of ' + E.GOAL + (S.landed || S.landAt ? ' towns' : S.long ? ' towns' : ' towns to win')) + '</div><div class="prog"><i style="width:' + Math.min(100, n / E.GOAL * 100) + '%"></i></div>' +
+    (S.practice ? '<div><b>Practice game.</b> Take Edmonton to finish.</div><div class="prog"><i style="width:' + lesson().n / LESSONS * 100 + '%"></i></div>' : '<div>' + (S.landed && !S.endless ? (S.f[5].alive ? '<b class="dn">Convoy towns left: ' + E.owned(S, 5).length + '.</b> ' : '') + 'You hold ' : S.landAt && !S.landed ? '<b class="dn">The Convoy lands in ' + (S.landAt - S.turn + 1) + (S.landAt === S.turn ? ' turn' : ' turns') + '.</b> You hold ' : '') + '<b>' + n + '</b>' + (S.endless ? ' towns held' : ' of ' + E.GOAL + (S.landed || S.landAt ? ' towns' : S.long ? ' towns' : ' towns to win')) + '</div><div class="prog"><i style="width:' + Math.min(100, n / E.GOAL * 100) + '%"></i></div>') +
     '<div class="res">' + r.map(function (v, k) { return '<div>' + RI[k] + '<span>' + (v > 9999 ? Math.floor(v / 1000) + 'k' : v) + '</span><em class="' + (inc[k] < 0 ? 'neg' : '') + '">' + sign(inc[k]) + '</em></div>'; }).join('') + '</div>';
 }
 function armyHtml(a) { var h = a.map(function (n, k) { return n ? UI[k] + '<span>' + n + '</span>' : ''; }).join(''); return '<div class="army">' + (h || 'Empty') + '</div>'; }
@@ -152,7 +153,7 @@ function draw() {
   }
   drawCoach(); drawModal();
 }
-function setPanel(p) { P = p; if (P.idx === undefined) P.idx = 0; if (P.idx >= P.items.length) P.idx = P.items.length - 1; focusItem(P); draw(); }
+function setPanel(p) { P = p; if (p.arrow) p.from = p.arrow[0]; if (P.idx === undefined) P.idx = 0; if (P.idx >= P.items.length) P.idx = P.items.length - 1; focusItem(P); draw(); }
 function focusItem(L) { var it = L.items[L.idx]; if (it && it.focus) it.focus(); }
 
 /* ---------- modals ---------- */
@@ -279,7 +280,7 @@ function armyMenu(from, to, back) {
   var rd = E.ready(S, from), a = rd.slice(), own = S.t[to].o === 0; if (a[0] > 0 && E.count(S.t[from].a) === E.count(a) && E.count(a) > 1) a[0]--;
   function show(idx) {
     var left = E.count(S.t[from].a) - E.count(a), items = [{ main: true, l: own ? 'March' : 'Attack', dis: !E.count(a), v: 'Strength ' + E.power(a), d: (own ? '' : (E.odds(S, from, to, a) >= 3 ? 'No contest' : chance(E.odds(S, from, to, a))) + '. ') + (left ? left + ' stay behind' : names[from] + ' is left empty'),
-      go: function () { if (own) { E.move(S, from, to, a); save(); cur = to; mapView(); } else attack(from, to, a.slice()); } }];
+      go: function () { if (own) { did('m'); E.move(S, from, to, a); save(); cur = to; mapView(); } else attack(from, to, a.slice()); } }];
     [0, 1, 2].forEach(function (k) {
       if (!rd[k]) return;
       items.push({ l: E.UNITS[k].plural, d: 'Left and right to change', v: TOUCH ? '<u data-k="left">−</u><s>' + a[k] + ' of ' + rd[k] + '</s><u data-k="right">+</u>' : '<span data-k="left">◀</span> ' + a[k] + ' of ' + rd[k] + ' <span data-k="right">▶</span>', td: 'Strength ' + E.UNITS[k].pow + ' each', left: function () { a[k] = Math.max(0, a[k] - 1); show(P.idx); }, right: function () { a[k] = Math.min(rd[k], a[k] + 1); show(P.idx); }, go: function () { a[k] = a[k] === rd[k] ? 0 : rd[k]; show(P.idx); } });
@@ -315,9 +316,52 @@ function quote(f, kind, town, n) { return '<div class="say" style="border-color:
 function drawCoach() {
   var el = $('coach'), t = S && S.coach && !busy && !M.length ? coachText() : '';
   el.style.display = t ? 'block' : 'none'; if (!t) return;
-  el.innerHTML = t; var y = Z.pts[P && P.sel !== undefined ? P.sel : cur][1]; el.className = y > 620 ? 'high' : '';
+  el.innerHTML = (S.practice ? '<small>Lesson ' + lesson().n + ' of ' + LESSONS + '</small>' : '') + t; var y = Z.pts[P && P.sel !== undefined ? P.sel : cur][1]; el.className = y > 620 ? 'high' : '';
 }
+/* ---------- practice game: nine lessons, each finished by doing it ---------- */
+var LESSONS = 9;
+function lesson() { // what to teach now, and the exact steps that do it
+  var c = S.coach, t = S.t, mine = function (i) { return t[i].o === 0; };
+  function take(i, why) { // the best way to get a town, whatever the player has done so far
+    var from = Z.nb[i].filter(mine).sort(function (a, b) { return E.power(E.ready(S, b)) - E.power(E.ready(S, a)); })[0];
+    if (from === undefined) return i === 5 ? take(0, 'We need a town next door first.') : take(5, 'We need Slave Lake to reach Edmonton.');
+    if (!E.canAttack(S, 0, i) && E.count(E.ready(S, from)) && E.odds(S, from, i, E.ready(S, from)) >= 1.15) return { why: why, at: from, path: ['March or attack', 'Attack ' + names[i], 'Attack'] };
+    if (!E.canRecruit(S, 0, from, 0) && S.f[0].res[1] > 6) return { why: 'We need more people in ' + names[from] + ' before that attack.', at: from, path: ['Recruit', 'Scrapper'] };
+    return { why: 'That is all we can do this turn. New recruits can fight on the next one.', end: true };
+  }
+  function n(k, o) { o.n = k; return o; }
+  if (!c.one && !mine(0)) return n(1, take(0, 'The number on each town is the army there. You have 14 in Grande Prairie, and High Level has only 4. Go and take it.'));
+  c.one = 1;
+  if (!c.r) return E.canRecruit(S, 0, 4, 0) ? n(2, { why: 'Time for new supplies.', end: true }) : n(2, { why: '<b>High Level is yours.</b> But your army moved out, so home is nearly empty. Recruit someone to stay.', at: 4, path: ['Recruit', 'Scrapper'] });
+  if (!c.b) return E.canBuild(S, 0, 4, 'still') ? n(3, { why: 'Time for new supplies.', end: true }) : n(3, { why: 'Every attack burns <b>fuel</b>, and each extra one in a turn costs more. A Fuel still makes 2 every turn.', at: 4, path: ['Build', 'Fuel still'] });
+  if (S.turn < 2) return n(4, { why: 'Troops move once a turn, and recruits can move on the next one. We are done for now.', end: true });
+  if (!c.five && !mine(5)) return n(5, take(5, 'Slave Lake will put up a real fight. In battle, watch the bars: they show what the enemy is leaning toward.'));
+  c.five = 1;
+  if (!c.m) return !mine(4) || !mine(0) || !E.count(E.ready(S, 4)) ? (c.m = 1, lesson()) : n(6, { why: 'Not every move is an attack. Send the people waiting at home up to High Level, closer to the front.', at: 4, path: ['March or attack', 'March to High Level', 'March'] });
+  if (!c.d) return n(7, mine(5) ? { why: 'The <b>Refinery Kings</b> in Edmonton are right next door, and they have noticed you. Let us see what they do.', end: true } : take(5, 'Slave Lake is the way to Edmonton.'));
+  if (!c.t && S.f[0].res[1] >= 15) return n(8, { why: 'You have plenty of food, and attacks need fuel. A trader can fix that.', menu: 'Trade', then: 'Get 5 fuel for 15 food' });
+  return n(9, take(10, 'The Kings sent their best people and left home thin. <b>Take Edmonton.</b> Its walls make it 30% harder than the number looks.'));
+}
+function practiceText() {
+  var L = lesson(), ok = TOUCH ? 'Tap' : 'Choose', back = TOUCH ? 'Tap <b>Back</b>.' : 'Press <b>Back</b>.', why = L.why + ' ';
+  if (L.end) return P.map ? why + (TOUCH ? 'Tap <b>End turn</b>.' : 'Press <b>Back</b>, then choose <b>End turn</b>.') : back;
+  if (L.menu) return P.map ? why + (TOUCH ? 'Tap <b>Menu</b>' : 'Press <b>Back</b>') + ', then <b>' + L.menu + '</b>, then <b>' + L.then + '</b>.' : back;
+  if (P.map) return why + (cur !== L.at ? (TOUCH ? 'Tap <b>' : 'Use the <b>arrows</b> to go to <b>') + names[L.at] + '</b>.' : TOUCH ? 'Tap <b>' + L.path[0] + '</b>.' : 'Press <b>OK</b> on <b>' + names[L.at] + '</b>.');
+  if (P.items.some(function (x) { return x.l === 'March or attack'; }) ? cur !== L.at : P.from !== undefined && P.from !== L.at) return back;
+  for (var k = L.path.length - 1; k >= 0; k--) if ((!P.army || k === 2) && P.items.some(function (x) { return !x.dis && (L.path[k] === 'Scrapper' ? /^Scrapper,/.test(x.l) : x.l === L.path[k]); })) return ok + ' <b>' + L.path[k] + '</b>.' + (P.army ? (TOUCH ? ' Plus and minus' : ' Left and right') + ' change who goes. One stays home unless you say otherwise.' : '');
+  return back;
+}
+window._lesson = function () { return S && S.practice ? lesson() : null; };
+function practice() { S = E.newPractice((Date.now() ^ (Math.random() * 1e9)) | 0); cur = 4; snd.horn(); mapView(); }
+async function graduate() {
+  put('taught', '1'); snd.win(); var lost = !E.owned(S, 0).length;
+  var k = await ask(lost ? 'Well, that happens' : 'You are ready', lost ? 'Everyone loses a few. Have another go.' : '<p><b>Edmonton is yours.</b> That is the whole game, only smaller.</p><p>In a real campaign there are four rivals, and you need ' + E.GOAL + ' towns. <b>Winter</b> halves your food but makes attacks cheap. You can buy a <b>truce</b> when things get rough. And your captures earn <b>renown</b>, which unlocks perks.</p>',
+    [{ l: 'Start a real campaign', main: true }, { l: 'Practise again' }, { l: 'Back to title' }], { back: 2, idx: lost ? 1 : 0 });
+  S = null; title(); if (k === 0) pickStart(1); else if (k === 1) practice();
+}
+
 function coachText() {
+  if (S.practice) return practiceText();
   var c = S.coach, h = S.f[0].home, H = names[h], f = P.items[0] ? P.items[0].l : '', on = function (l) { return P.items.some(function (x) { return x.l === l; }); };
   if (S.turn > 2) return '';
   if (TOUCH) return touchCoach(c, h, H, f);
@@ -373,7 +417,7 @@ function battle(B) { // resolves when the fight is over
     m.draw = function () {
       var read = B.done || !B.read ? '' : '<div class="read"><h4>What they might do</h4>' + E.TACTICS.map(function (t, k) { var p = Math.round(B.read[k] * 100); return '<div><span>' + t.name + '</span><u><i style="width:' + p + '%"></i></u><em>' + p + '%</em></div>'; }).join('') + '</div>';
       return '<div class="fight">' + side(me, 'L') + side(foe, 'R') + '<div class="mid"><div class="rd">' + names[B.to] + (B.done ? '' : ', round ' + B.round + ' of ' + B.max) + '</div><div class="big' + (m.fx ? ' pop' : '') + '">' + big + '</div><div class="t">' + txt + '</div>' + read + '</div>' +
-        '<div class="cols cards">' + m.items.map(function (it, k) { return rowHtml(it, lit(m, k), k); }).join('') + '</div><div class="foot"><span class="hk">Left and right</span> pick, <span class="hk">OK</span> commit</div>' + (S.coach && !B.done && !S.coach.f ? '<div class="tip">' + (B.round === 1 ? 'The bars show what they are likely to do. They lean toward <b>' + E.TACTICS[top()].name + '</b>, and <b>' + E.TACTICS.filter(function (x) { return x.beats === top(); })[0].name + '</b> beats that.' : 'Read them again. Using the same tactic twice in a row is weaker.') + '</div>' : '') + '</div>';
+        '<div class="cols cards">' + m.items.map(function (it, k) { return rowHtml(it, lit(m, k), k); }).join('') + '</div><div class="foot"><span class="hk">Left and right</span> pick, <span class="hk">OK</span> commit</div>' + (S.coach && !B.done && (S.practice || !S.coach.f) ? '<div class="tip">' + (B.round === 1 || S.practice ? (B.round === 1 ? 'The bars show what they are likely to do. ' : '') + 'They lean toward <b>' + E.TACTICS[top()].name + '</b>, and <b>' + E.TACTICS.filter(function (x) { return x.beats === top(); })[0].name + '</b> beats that.' : 'Read them again. Using the same tactic twice in a row is weaker.') + '</div>' : '') + '</div>';
     };
     function top() { return B.read.indexOf(Math.max.apply(null, B.read)); }
     function items() {
@@ -419,6 +463,7 @@ async function attack(from, to, army) {
 
 /* ---------- between orders: perks, win, loss ---------- */
 async function between() {
+  if (S.practice && (S.t[10].o === 0 || !E.owned(S, 0).length)) return graduate();
   if (S.over) return finale();
   if (S.landAt && !S.landed && !S.told) {
     S.told = 1; save(); snd.horn();
@@ -495,15 +540,15 @@ async function command() {
   mapView();
   var back = E.idle(S, 0).length, idle = idleBorder();
   var k = await ask('Turn ' + S.turn, idle ? idle + ' border town' + (idle > 1 ? 's have' : ' has') + ' troops that have not moved.' : 'All your border troops have their orders.', [
-    { l: 'End turn', main: true }, { l: 'Send troops to the front', d: back ? back + ' quiet town' + (back > 1 ? 's have' : ' has') + ' troops to move up' : 'Nobody is waiting in a quiet town', dis: !back }, { l: 'Trade', d: 'Swap food, scrap and fuel' }, { l: 'Rivals and truces' }, { l: 'Your crew', d: S.renown + ' renown' + (S.tier < E.RENOWN.length ? ', next reward at ' + E.RENOWN[S.tier] : '') }, { l: 'How to play' }, { l: 'Settings' }, { l: 'Save and quit' }], { back: 8 });
+    { l: 'End turn', main: true }, { l: 'Send troops to the front', d: back ? back + ' quiet town' + (back > 1 ? 's have' : ' has') + ' troops to move up' : 'Nobody is waiting in a quiet town', dis: !back }, { l: 'Trade', d: 'Swap food, scrap and fuel' }, { l: 'Rivals and truces' }, { l: 'Your crew', d: S.renown + ' renown' + (S.tier < E.RENOWN.length ? ', next reward at ' + E.RENOWN[S.tier] : '') }, { l: 'How to play' }, { l: 'Settings' }, { l: S.practice ? 'Leave practice' : 'Save and quit' }], { back: 8 });
   if (k === 0) endTurn(); else if (k === 1) { E.marchIdle(S, 0); save(); mapView(); } else if (k === 2) trade(4); else if (k === 3) rivals(0); else if (k === 4) crew(); else if (k === 5) { await help(); } else if (k === 6) settings(); else if (k === 7) { save(); S = null; title(); }
 }
 async function trade(idx) {
   var r = S.f[0].res, k = await ask('Trade', 'A caravan is always camped somewhere nearby. Its prices are never good. You have ' + r[0] + ' scrap, ' + r[1] + ' food and ' + r[2] + ' fuel.', E.TRADES.map(function (t) { return { l: 'Get ' + price(t.get), v: 'for ' + price(t.give), dis: !E.canPay(S, 0, t.give) }; }).concat([{ l: 'Done' }]), { back: 4, idx: idx });
-  if (k < 4) { E.trade(S, k); save(); mapView(); await trade(k); }
+  if (k < 4) { did('t'); E.trade(S, k); save(); mapView(); await trade(k); }
 }
 async function rivals(idx) {
-  var last = S.f.length - 1, items = E.RIVALS.slice(0, last).map(function (r, n) { var f = n + 1, w = E.truceBlock(S, f), T = E.truceTerms(S, f);
+  var last = S.practice ? 1 : S.f.length - 1, items = E.RIVALS.slice(0, last).map(function (r, n) { var f = n + 1, w = E.truceBlock(S, f), T = E.truceTerms(S, f);
     return { l: r.name, d: !S.f[f].alive ? 'Wiped out' : towns(E.owned(S, f).length) + ', strength ' + E.factionPower(S, f) + '. ' + r.d + (w ? '<br>' + w : ''), v: w ? '' : T.turns + ' turn truce<br>' + T.cost + ' scrap', dis: !!w }; });
   items.push({ l: 'Done' });
   var k = await ask('Rivals', 'You hold ' + towns(E.owned(S, 0).length) + ' with strength ' + E.factionPower(S, 0) + '. During a truce, neither side can attack the other.', items, { back: last, idx: last });
@@ -531,10 +576,10 @@ function title() {
   M = []; busy = false; banner('');
   var last = +get('last') || 0, s = readSlot(last), any = [0, 1, 2].some(readSlot), items = [];
   if (s) items.push({ l: 'Continue', d: describe(s), go: function () { load(last); } });
-  items.push({ l: 'New campaign', go: function () { pickStart(0); } });
+  items.push({ l: 'New campaign', go: function () { pickStart(0); } }, { l: 'Practice game', d: s ? '' : 'Learn by playing. About five minutes.', go: practice });
   if (any) items.push({ l: 'Load campaign', go: slots });
   items.push({ l: 'Watch a game', go: function () { window._watchStart(); } }, { l: 'How to play', go: help }, { l: 'Settings', go: settings });
-  setPanel({ top: LOGO + '<div class="lead">The power went out for good. The towns of Alberta did not. Take the province back, one frozen highway at a time.</div>', items: items, hint: '<b>Arrows</b> move &nbsp; <b>OK</b> choose', root: true, onBack: function () { if (window.Native) window.Native.exit(); } });
+  setPanel({ max: 7, top: LOGO + (TOUCH && s ? '' : '<div class="lead">The power went out for good. The towns of Alberta did not. Take the province back, one frozen highway at a time.</div>'), items: items, hint: '<b>Arrows</b> move &nbsp; <b>OK</b> choose', root: true, onBack: function () { if (window.Native) window.Native.exit(); } });
 }
 function towns(n) { return n + (n === 1 ? ' town' : ' towns'); }
 function describe(s) { return names[E.STARTS[s.start].t] + ', turn ' + s.turn + ', ' + towns(E.owned(s, 0).length) + ', ' + E.DIFF[s.diff].name + (s.long ? ', long' : ''); }
@@ -556,7 +601,7 @@ async function pickDiff(st) {
   slot = free; S = E.newGame(st, k, (Date.now() ^ (Math.random() * 1e9)) | 0, len === 1); cur = S.f[0].home; save(); snd.horn(); mapView();
   if (!get('taught')) {
     put('taught', '1');
-    if (await ask('First time?', 'I can walk you through your first turn, right on the map. It takes about a minute.', [{ l: 'Show me around' }, { l: 'I will figure it out' }], { back: 1 }) === 0) { S.coach = {}; save(); mapView(); }
+    if (await ask('First time?', 'I can walk you through your first turn, right on the map. It takes about a minute.', [{ l: 'Show me around' }, { l: 'I will figure it out', d: 'There is also a practice game on the title screen' }], { back: 1 }) === 0) { S.coach = {}; save(); mapView(); }
   }
 }
 

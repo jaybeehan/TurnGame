@@ -48,7 +48,7 @@ with sync_playwright() as p:
     five = big + "S.f.push({name:'The Convoy',short:'Convoy',home:12,res:[5,5,5],alive:true});S.landed=139;S.t[12].o=5;S.t[23].o=5;S.t[4].o=5;S.t[10].o=1;S.t[8].o=2;S.t[14].o=3;S.t[22].o=4;"
     D, U, L, Rr, OK, B = 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape'
     state(big, 'crew', [B] + [D] * 4 + [OK]); state(five, 'rivals', [B] + [D] * 3 + [OK]); state(five, 'trade', [B, D, D, OK]); state(five, 'army', [OK, OK, OK, D, D, D, L]); state(five, 'battle', [OK, OK, OK, OK, OK, OK, OK, OK])
-    state(big, 'recruit', [OK, D, OK, D, D]); state(big, 'build', [OK, D, D]); state(five, 'enemy', [Rr, Rr, OK, D, D, D, D, D]); state(big, 'slots', [B] + [U] + [OK, D, D, OK])
+    state(big, 'recruit', [OK, D, OK, D, D]); state(big, 'build', [OK, D, D]); state(five, 'enemy', [Rr, Rr, OK, D, D, D, D, D]); state(big, 'slots', [B] + [U] + [OK, D, D, D, OK])
     for k in range(pg.evaluate('Engine.EVENTS.length')): state(f"S.event={k};S.f[0].res=[0,0,0];S.renown=0;", f'event{k}', [OK])
     # 4. mashing OK through rival turns must not answer an attack
     seen = 0
@@ -69,7 +69,7 @@ with sync_playwright() as p:
     print('attacks caught while mashing', seen)
     # 5. Back out of every screen, and hold arrows down everywhere
     pg.evaluate("()=>localStorage.clear()"); pg.reload(); pg.wait_for_timeout(100)
-    pg.keyboard.press('ArrowDown'); pg.keyboard.press('ArrowDown'); pg.keyboard.press('Enter'); pg.keyboard.press('Escape'); pg.wait_for_timeout(50)
+    [pg.keyboard.press('ArrowDown') for _ in range(3)]; pg.keyboard.press('Enter'); pg.keyboard.press('Escape'); pg.wait_for_timeout(50)
     if st()['modal']: probs.append('Back does not leave the help')
     ctx.close(); b.close()
 print('PROBLEMS' if probs else 'survived everything'); [print('  ', x) for x in dict.fromkeys(probs)]

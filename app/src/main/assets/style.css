@@ -166,3 +166,6 @@ b{font-weight:700}
 .tall .cards .row{grid-column:span 2;padding:12px 16px}.tall .cards .row:nth-child(n+4){grid-column:span 3}.tall .cards .row:only-child{grid-column:span 6;height:120px;display:flex;align-items:center;justify-content:center}
 .tall .tip{left:30px;right:30px;bottom:calc(34% + 14px)}
 .tall #watch{height:132px;flex-direction:column;padding:8px 14px;line-height:52px}.tall #watch span{display:flex}.tall #watch u{flex:1;text-align:center}.tall #watch u:first-child{margin-left:0}
+
+#coach small{display:block;font:800 26px/1.2 C;opacity:.62}
+.touch #coach small{font-size:23px}
