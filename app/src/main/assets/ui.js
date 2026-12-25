@@ -12,8 +12,8 @@ var mem = {};
 function put(k, v) { mem[k] = v; try { if (window.Native) window.Native.save(k, v); else localStorage.setItem('deadice.' + k, v); } catch (e) { } }
 function get(k) { try { var v = window.Native ? window.Native.load(k) : localStorage.getItem('deadice.' + k); return v || mem[k] || ''; } catch (e) { return mem[k] || ''; } }
 function readSlot(n) { try { var s = JSON.parse(get('slot' + n)); return s && s.v === 1 ? s : null; } catch (e) { return null; } }
-function save() { if (S && !window._watching) { put('slot' + slot, JSON.stringify(S)); put('last', String(slot)); console.log('DEADICE saved turn ' + S.turn); } }
-var opt = { sound: 1, fast: 0 };
+function save() { if (S && !window._noSave) { put('slot' + slot, JSON.stringify(S)); put('last', String(slot)); console.log('DEADICE saved turn ' + S.turn); } }
+var opt = { sound: 1, fast: 0, size: 100 };
 try { var o0 = JSON.parse(get('opt') || '{}'); for (var ok in o0) opt[ok] = o0[ok]; } catch (e) { }
 
 /* ---------- sound ---------- */
@@ -321,7 +321,7 @@ async function finale() {
   var w = S.over.win, st = S.stats; (w ? snd.horn : snd.lose)(); save();
   var items = [{ l: 'Back to title' }]; if (w) items.push({ l: 'Keep playing', d: 'No goal, no end. Just the province.' });
   var k = await ask(w ? 'Alberta is yours' : 'The ice goes quiet', '<p>' + S.over.why + '</p><p>' + S.turn + ' turns on ' + E.DIFF[S.diff].name + (S.long ? ', long campaign' : '') + '. ' + st.won + ' battles won, ' + st.lost + ' lost, ' + st.taken + ' towns taken.</p>', items);
-  if (k === 1) { S.endless = true; S.over = null; save(); mapView(); await between(); } else { if (!window._watching) put('slot' + slot, ''); S = null; title(); }
+  if (k === 1) { S.endless = true; S.over = null; save(); mapView(); await between(); } else { if (!window._noSave) put('slot' + slot, ''); S = null; title(); }
 }
 
 /* ---------- the rest of the turn ---------- */
@@ -389,8 +389,8 @@ async function rivals(idx) {
 async function crew() { await tell('Your crew', '<div class="crew">' + S.perks.map(function (p) {
   var x = E.PERKS[p]; return '<p><b>' + (x && p !== E.STARTS[S.start].perk ? x.name : 'From ' + names[E.STARTS[S.start].t]) + '.</b> ' + (p === E.STARTS[S.start].perk ? E.STARTS[S.start].d : x.d) + '</p>'; }).join('') + '</div><p>Earn renown by taking towns, holding off attacks and making good choices.</p>', 'Done'); }
 async function settings() {
-  var k = await ask('Settings', '', [{ l: 'Sound', v: opt.sound ? 'On' : 'Off' }, { l: 'Rival turns', v: opt.fast ? 'Fast' : 'Normal' }, { l: 'Done' }], { back: 2, idx: settings.i || 0 });
-  if (k === 0) opt.sound = opt.sound ? 0 : 1; if (k === 1) opt.fast = opt.fast ? 0 : 1; put('opt', JSON.stringify(opt)); settings.i = k; if (k < 2) await settings(); else settings.i = 0;
+  var k = await ask('Settings', '', [{ l: 'Sound', v: opt.sound ? 'On' : 'Off' }, { l: 'Rival turns', v: opt.fast ? 'Fast' : 'Normal' }, { l: 'Screen size', d: 'Make it smaller if your TV cuts off the edges', v: opt.size + '%' }, { l: 'Done' }], { back: 3, idx: settings.i || 0 });
+  if (k === 0) opt.sound = opt.sound ? 0 : 1; if (k === 1) opt.fast = opt.fast ? 0 : 1; if (k === 2) { opt.size = opt.size > 90 ? opt.size - 2 : 100; fit(); } put('opt', JSON.stringify(opt)); settings.i = k; if (k < 3) await settings(); else settings.i = 0;
 }
 async function help() {
   var G = E.GOAL;
@@ -436,7 +436,7 @@ async function pickDiff(st) {
 
 /* ---------- start ---------- */
 // Measure the real visible area. On Android, innerWidth can grow to fit oversized content, which once left the TV showing a quarter of the game.
-function fit() { var a = $('screen'), w = a.clientWidth, h = a.clientHeight; if (!w || !h) return; var k = Math.min(w / 1920, h / 1080), s = $('stage').style; s.transform = 'scale(' + k + ')'; s.left = (w - 1920 * k) / 2 + 'px'; s.top = (h - 1080 * k) / 2 + 'px'; }
+function fit() { var a = $('screen'), w = a.clientWidth, h = a.clientHeight; if (!w || !h) return; var k = Math.min(w / 1920, h / 1080) * opt.size / 100, s = $('stage').style; s.transform = 'scale(' + k + ')'; s.left = (w - 1920 * k) / 2 + 'px'; s.top = (h - 1080 * k) / 2 + 'px'; }
 window.addEventListener('resize', fit); fit(); setTimeout(fit, 300); setTimeout(fit, 1500);
 window._press = press;
 window._newGame = function (st, k) { M = []; busy = false; S = E.newGame(st, k, (Date.now() ^ (Math.random() * 1e9)) | 0); cur = S.f[0].home; mapView(); };

@@ -81,7 +81,7 @@ function step() {
   plan.go.shift(); press('ok'); return 1;
 }
 function run(g) { if (g !== gen || !window._watching) return; var w = step(); timer = setTimeout(function () { run(g); }, SP[sp] * w); }
-window._watchStart = function (speed) { if (speed !== undefined) sp = speed; window._watching = true; plan = null; turn = 0; note = ''; window._title(); bar(); run(++gen); };
+window._watchStart = function (speed) { if (speed !== undefined) sp = speed; window._watching = true; window._noSave = true; /* stays on until the page restarts */ plan = null; turn = 0; note = ''; window._title(); bar(); run(++gen); };
 window._watchKey = function (k) {
   if (k === 'back') { window._watching = false; gen++; clearTimeout(timer); bar(); window._stopWatch(); }
   else if (k === 'left' || k === 'right') { sp = Math.max(0, Math.min(SP.length - 1, sp + (k === 'left' ? -1 : 1))); bar(); }

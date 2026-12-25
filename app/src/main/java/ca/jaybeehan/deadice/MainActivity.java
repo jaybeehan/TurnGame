@@ -11,7 +11,9 @@ import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 /** Full-screen shell: shows the game, passes it remote or gamepad presses, and stores its saves. */
 public class MainActivity extends Activity {
@@ -39,6 +41,14 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
         s.setTextZoom(100);
         s.setMediaPlaybackRequiresUserGesture(false);
+        // Without a client, Android sends page reloads to a browser app instead of doing them here.
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                Log.w("DeadIce", "app renderer lost, restarting"); // low memory, or the TV updated WebView
+                recreate(); // the autosave brings the campaign back
+                return true;
+            }
+        });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onConsoleMessage(ConsoleMessage m) {
                 Log.i("DeadIce", m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
