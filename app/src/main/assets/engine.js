@@ -221,6 +221,8 @@ function income(S, f) { // net change next turn
   var u = upkeep(S, f);
   return [g[0], g[1] - u[1], g[2] - u[2]];
 }
+function forecast(S, f) { S.turn++; var r = income(S, f); S.turn--; return r; } // what the next turn will really bring, season change included
+function yieldNext(S, i) { S.turn++; var r = townYield(S, i); S.turn--; return r; }
 function log(S, txt, i, who) { S.log.push({ t: S.turn, x: txt, i: i, w: who }); if (S.log.length > 60) S.log.shift(); }
 function fname(S, f) { return f < 0 ? 'Drifters' : S.f[f].name; }
 
@@ -616,7 +618,7 @@ function eventBlock(S, c) { return c.need && !canPay(S, 0, c.need) ? 'Not enough
 function answerEvent(S, k) { var c = EVENTS[S.event].c[k]; if (eventBlock(S, c)) return null; var r = c.go(S); S.event = null; return r; }
 
 RIVALS.push(CONVOY); // after the maps above, so newGame starts with the first four only
-root.Engine = { LONG: LONG, rally: rally, BREAK: BREAK, trade: trade, TRADES: TRADES, PACT: PACT, idle: idle, marchIdle: marchIdle, canPay: canPay, TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
+root.Engine = { forecast: forecast, yieldNext: yieldNext, LONG: LONG, rally: rally, BREAK: BREAK, trade: trade, TRADES: TRADES, PACT: PACT, idle: idle, marchIdle: marchIdle, canPay: canPay, TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
   STARTS: STARTS, PERKS: PERKS, RENOWN: RENOWN, GOAL: GOAL, EVENTS: EVENTS, power: power, count: count, season: season, year: year, owned: owned,
   slots: slots, unitCost: unitCost, truce: truce, attackCost: attackCost, defBonus: defBonus, townYield: townYield, income: income, fname: fname,
   newGame: newGame, recruitCap: recruitCap, canRecruit: canRecruit, recruit: recruit, canBuild: canBuild, build: build, ready: ready, move: move,

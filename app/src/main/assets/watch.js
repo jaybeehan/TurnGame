@@ -9,7 +9,7 @@ function say(t) { if (t !== note) { note = t; bar(); } }
 
 /* What a sensible player does next */
 function decide(S) {
-  var best = null, mine = E.owned(S, 0), inc = E.income(S, 0), r = S.f[0].res;
+  var best = null, mine = E.owned(S, 0), inc = E.forecast(S, 0), r = S.f[0].res;
   mine.forEach(function (i) {
     var a = E.ready(S, i); if (a[0] > 0 && E.count(a) === E.count(S.t[i].a) && E.count(a) > 1) a[0]--;
     if (!E.count(a)) return;

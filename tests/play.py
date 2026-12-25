@@ -15,7 +15,7 @@ JS = """()=>{const d=_dbg(),S=d.S,E=Engine,m=d.M[d.M.length-1],o={busy:d.busy,cu
  if(S){o.res=S.f[0].res;o.inc=E.income(S,0);o.own=S.f.map((f,k)=>E.owned(S,k).length);o.over=S.over;o.perks=S.perks;o.renown=S.renown;o.stats=S.stats;o.event=S.event}return o}"""
 PLAN = """([thr,bld])=>{const S=_dbg().S,E=Engine,Z=E.MAP;let best=null;
  for(const i of E.owned(S,0)){const a=E.ready(S,i);if(a[0]>0&&E.count(a)>1&&E.count(a)===E.count(S.t[i].a))a[0]--;if(!E.count(a))continue;for(const j of Z.nb[i]){if(S.t[j].o===0||E.canAttack(S,0,j))continue;const q=E.odds(S,i,j,a);if(q<thr)continue;const v=Math.min(q,3)+(E.slots(j)>2?1:0)+(S.t[j].o>0?.7:0);if(!best||v>best.v)best={k:'attack',i,j,v,q}}}
- if(best)return best;const inc=E.income(S,0),r=S.f[0].res,mine=E.owned(S,0);
+ if(best)return best;const inc=E.forecast(S,0),r=S.f[0].res,mine=E.owned(S,0);
  if(bld)for(const i of mine){if(S.t[i].b.length>=E.slots(i))continue;const w=inc[1]<4?'farm':inc[2]<4?'still':!mine.some(j=>S.t[j].b.includes('garage'))&&S.turn>5?'garage':'scrap';if(!E.canBuild(S,0,i,w))return {k:'build',i,w:E.BUILD[w].name}}
  const front=mine.filter(i=>Z.nb[i].some(j=>S.t[j].o!==0)).sort((a,b)=>E.power(S.t[b].a)-E.power(S.t[a].a));
  if(r[1]+3*inc[1]>5)for(const i of front)for(const u of [2,1,0])if(!E.canRecruit(S,0,i,u)&&(u!==2||inc[2]>1))return {k:'recruit',i,u};

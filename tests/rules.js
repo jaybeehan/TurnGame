@@ -1,0 +1,35 @@
+// Checks that what the game tells the player is what really happens. Usage: node tests/rules.js
+const E = require('../app/src/main/assets/engine.js'); let bad = {}; const fail = (k, x) => { (bad[k] = bad[k] || []).push(x); };
+const clone = S => JSON.parse(JSON.stringify(S)), tot = (S, f) => E.owned(S, f).reduce((s, i) => S.t[i].a.map((v, k) => v + s[k]), [0, 0, 0]);
+// 1. event texts match their effects
+E.EVENTS.forEach((e, n) => e.c.forEach((c, k) => { for (let r = 0; r < 12; r++) {
+  const S = E.newGame(1, 1, r * 77 + 5); S.f[0].res = [50, 50, 50]; S.renown = 20; S.t[4].a = [9, 5, 2]; S.event = n;
+  const b = [...S.f[0].res], u = tot(S, 0), rn = S.renown; E.answerEvent(S, k); const d = { scrap: S.f[0].res[0] - b[0], food: S.f[0].res[1] - b[1], fuel: S.f[0].res[2] - b[2], renown: S.renown - rn }; const a = tot(S, 0).map((v, i) => v - u[i]); d.Scrapper = a[0]; d.Enforcer = a[1]; d.Rig = a[2];
+  const parse = t => { const o = { scrap: 0, food: 0, fuel: 0, renown: 0, Scrapper: 0, Enforcer: 0, Rig: 0 }; t.replace(/lose (\d+)/gi, '−$1').replace(/([+−])(\d+) (scrap|food|fuel|renown|Scrapper|Enforcer|Rig)/g, (_, s, v, w) => { o[w] += (s === '+' ? 1 : -1) * v; }); return JSON.stringify(o); };
+  const opts = /\d%:/.test(c.d) ? c.d.split(/\d+%:/).slice(1).map(parse) : [parse(c.d)];
+  if (!opts.includes(JSON.stringify(d))) fail('event text', e.n + ' / ' + c.l + ': says ' + c.d + ' did ' + JSON.stringify(d)); } }));
+// 2. the income shown is the income you get, in every season
+for (let s = 0; s < 40; s++) { const S = E.newGame(s % 5, 1, s * 31); S.f[0].res = [100, 200, 100]; for (let t = 0; t < 30 && !S.over; t++) {
+  const f = E.forecast(S, 0), was = E.rally(S) || (S.turn++, E.rally({ ...S, turn: S.turn-- })), b = [...S.f[0].res]; let fought = false; for (const x of E.endTurn(S)) { if (x.type === 'battle') { E.auto(S, x.B); fought = true; } if (x.type === 'took' && x.from === 0) fought = true; } S.event = null;
+  if (S.over) break; if (!fought && !S.rallyChanged) { const g = S.f[0].res.map((v, k) => v - b[k]); if (g.some((v, k) => v !== f[k]) && b.every((v, k) => v + f[k] >= 0) && !was && !E.rally(S)) fail('income shown is wrong', E.season(S).name + ' turn ' + S.turn + ' said ' + f + ' got ' + g); } S.f[0].res = [100, 200, 100]; } }
+// 3. odds labels: how often does a sensible attacker win at each ratio?
+const bins = [[.55, .7, 'Long shot'], [.7, .95, 'Risky'], [.95, 1.25, 'Close fight'], [1.25, 1.7, 'Good odds'], [1.7, 3, 'Very good odds'], [3, 9, 'No contest']], hit = bins.map(() => [0, 0, 0]);
+for (let n = 0; n < 12000; n++) { const S = E.newGame(1, 1, n * 13); const r = k => Math.floor(E.rnd(S) * k); S.t[4].a = [r(14), r(6), r(3)]; const to = 2; S.t[to].a = [r(14), r(6), r(3)]; if (r(3) === 0) S.t[to].b = ['walls']; S.f[0].res = [99, 99, 99]; const a = S.t[4].a.slice(); if (!E.count(a) || !E.count(S.t[to].a)) continue; const q = E.odds(S, 4, to, a), b = bins.findIndex(x => q >= x[0] && q < x[1]); if (b < 0) continue; const B = E.startBattle(S, 4, to, a), T = clone(S), C = clone(B); E.auto(S, B); hit[b][0]++; hit[b][1] += B.done === 'att'; while (!C.done) E.fight(T, C, Math.floor(E.rnd(T) * 3)); hit[b][2] += C.done === 'att'; }
+bins.forEach((b, k) => console.log(b[2].padEnd(15), `win ${(hit[k][1] / hit[k][0] * 100).toFixed(0)}% reading well, ${(hit[k][2] / hit[k][0] * 100).toFixed(0)}% blind`));
+// 4. random legal play: nothing is created or lost except by the rules
+for (let g = 0; g < 400; g++) { let S = E.newGame(g % 5, g % 3, g * 101, g % 2); const r = k => Math.floor(E.rnd(S) * k);
+  for (let t = 0; t < 45 && !S.over; t++) { for (let n = 0; n < 14 && !S.over; n++) { const own = E.owned(S, 0), i = own[r(own.length)], b = clone(S);
+      const w = r(6); if (w < 2) { const u = r(3), why = E.canRecruit(S, 0, i, u), ok = E.recruit(S, 0, i, u); if (ok === !!why) fail('recruit check', why); if (ok) { const c = E.unitCost(b, 0, u); if (S.f[0].res.some((v, k) => v !== b.f[0].res[k] - c[k]) || S.t[i].a[u] !== b.t[i].a[u] + 1) fail('recruit cost', u); } }
+      else if (w === 2) { const k = E.BKEYS[r(6)], why = E.canBuild(S, 0, i, k); if (E.build(S, 0, i, k) === !!why) fail('build check', why); }
+      else if (w === 3) E.trade(S, r(4)); else if (w === 4) { const x = tot(S, 0); E.marchIdle(S, 0); if (tot(S, 0) + '' !== x + '') fail('march changed the army', ''); }
+      else { const j = E.MAP.nb[i][r(E.MAP.nb[i].length)], a = E.ready(S, i); if (!E.count(a)) continue; if (S.t[j].o === 0) { const x = tot(S, 0); E.move(S, i, j, a); if (tot(S, 0) + '' !== x + '') fail('move changed the army', ''); } else if (!E.canAttack(S, 0, j)) { const B = E.startBattle(S, i, j, a), x = B.a[0].slice(); if (!B.done && r(4) === 0) E.retreat(S, B); else E.auto(S, B); if (B.a.some((s, q) => s.some((v, k) => v > B.orig[q][k] || v < 0))) fail('battle made troops', JSON.stringify(B)); if (B.done === 'att' && S.t[j].o !== 0) fail('won but no town', j); if (!E.count(S.t[j].a) && B.done === 'def' && B.start[1] && b.t[j].o >= 0) fail('defender won with nobody left', JSON.stringify([B.orig, B.a, B.fled, B.round])); if (B.done === 'att' && !E.count(S.t[j].a)) fail('won with nobody left', JSON.stringify([B.orig, B.a])); } }
+      S.t.forEach((q, z) => { if (q.a.some((v, k) => v < 0 || v % 1) || q.m.some((v, k) => v < 0)) fail('bad army', E.TOWNS[z][0] + q.a + '|' + q.m); if (q.o >= 0 && !S.f[q.o].alive) fail('dead gang owns a town', S.f[q.o].name); });
+      let o; while ((o = E.makeOffer(S))) E.takePerk(S, o[r(o.length)]); }
+    if (S.over) break; for (const x of E.endTurn(S)) if (x.type === 'battle') E.auto(S, x.B);
+    S.f.forEach((f, k) => { if (f.alive !== E.owned(S, k).length > 0) fail('alive flag wrong', f.name + ' turn ' + S.turn); }); if (S.event !== null) { const c = E.EVENTS[S.event].c, k = c.findIndex(x => !E.eventBlock(S, x)); E.answerEvent(S, k); } } }
+// 5. endless mode, long after the campaign is won
+for (let g = 0; g < 12; g++) { const S = E.newGame(g % 5, g % 3, g * 9 + 1, g % 2); S.endless = true; if (g > 5) for (let i = 0; i < 24; i++) { S.t[i].o = 0; S.t[i].a = [9, 4, 2]; } S.f.forEach((f, k) => { f.alive = E.owned(S, k).length > 0; });
+  for (let t = 0; t < 400 && !S.over; t++) { E.marchIdle(S, 0); E.owned(S, 0).forEach(i => { E.recruit(S, 0, i, 0); E.MAP.nb[i].forEach(j => { const a = E.ready(S, i); if (S.t[j].o !== 0 && E.count(a) && !E.canAttack(S, 0, j) && E.odds(S, i, j, a) > 1.3) E.auto(S, E.startBattle(S, i, j, a)); }); }); for (const x of E.endTurn(S)) if (x.type === 'battle') E.auto(S, x.B); S.event = null; S.offer = null;
+    if (JSON.stringify(S).length > 40000) fail('save keeps growing', S.turn); if (S.over && S.over.win) fail('endless mode ended by winning', S.turn); S.f.forEach(f => { if (f.res.some(v => !Number.isFinite(v) || v < 0)) fail('endless stores', f.res + ''); }); } }
+for (const k in bad) console.log('PROBLEM x' + bad[k].length, k, '\n   ', [...new Set(bad[k])].slice(0, 5).join('\n    '));
+console.log(Object.keys(bad).length ? 'FAILED' : 'all rules check out'); process.exit(Object.keys(bad).length ? 1 : 0);

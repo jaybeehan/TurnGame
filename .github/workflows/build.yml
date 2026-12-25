@@ -22,6 +22,9 @@ jobs:
   tv-test:
     needs: build
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { api: [28, 34] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -32,7 +35,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: android-tv
           arch: x86
           profile: tv_1080p
@@ -40,7 +43,15 @@ jobs:
           script: bash tests/tv.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: tv-screens, path: 'tv-*.png' }
+        with: { name: 'tv-screens-${{ matrix.api }}', path: 'tv-*.png' }
+      - name: Keep the latest TV screenshots on their own branch
+        if: always()
+        env: { API: '${{ matrix.api }}', GH_TOKEN: '${{ github.token }}' }
+        run: |
+          ls tv-*.png || exit 0
+          mkdir /tmp/shots && for f in tv-*.png; do convert "$f" -resize 1280x "/tmp/shots/${f%.png}.jpg" || cp "$f" /tmp/shots/; done
+          cd /tmp/shots && git init -q && git checkout -qb "tv-screens-$API" && git add . && git -c user.name=ci -c user.email=ci@localhost commit -qm "TV screenshots, Android API $API"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "tv-screens-$API"
   release:
     needs: [build, tv-test]
     runs-on: ubuntu-latest
