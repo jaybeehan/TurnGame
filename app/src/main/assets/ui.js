@@ -579,7 +579,7 @@ function title() {
   items.push({ l: 'New campaign', go: function () { pickStart(0); } }, { l: 'Practice game', d: s ? '' : 'Learn by playing. About five minutes.', go: practice });
   if (any) items.push({ l: 'Load campaign', go: slots });
   items.push({ l: 'Watch a game', go: function () { window._watchStart(); } }, { l: 'How to play', go: help }, { l: 'Settings', go: settings });
-  setPanel({ max: 7, top: LOGO + (TOUCH && s ? '' : '<div class="lead">The power went out for good. The towns of Alberta did not. Take the province back, one frozen highway at a time.</div>'), items: items, hint: '<b>Arrows</b> move &nbsp; <b>OK</b> choose', root: true, onBack: function () { if (window.Native) window.Native.exit(); } });
+  setPanel({ max: 7, top: LOGO + (any ? '' : '<div class="lead">The power went out for good. The towns of Alberta did not. Take the province back, one frozen highway at a time.</div>'), items: items, hint: '<b>Arrows</b> move &nbsp; <b>OK</b> choose', root: true, onBack: function () { if (window.Native) window.Native.exit(); } });
 }
 function towns(n) { return n + (n === 1 ? ' town' : ' towns'); }
 function describe(s) { return names[E.STARTS[s.start].t] + ', turn ' + s.turn + ', ' + towns(E.owned(s, 0).length) + ', ' + E.DIFF[s.diff].name + (s.long ? ', long' : ''); }
