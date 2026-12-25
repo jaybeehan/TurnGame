@@ -27,7 +27,7 @@ adb shell settings put secure immersive_mode_confirmations confirmed || true
 adb install -r DeadIce.apk; adb logcat -c
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $P/.MainActivity
 has 'DEADICE ready' 40; has 'touch (' 5; sleep 4; shot title
-tap 'New campaign'; shot start; tap 'Grande Prairie'; tap 'Normal'; tap 'Standard'; tap 'Show me around'; shot map
+tap 'New campaign'; shot start; tap 'Grande Prairie'; tap 'Grande Prairie'; tap 'Normal'; tap 'Standard'; tap 'Show me around'; shot map
 tap 'March or attack'; tap 'Attack High Level'; shot army; tap 'Attack'; sleep 3; shot taken
 tap 'Menu'; shot menu; tap 'End turn'; has 'saved turn 2'; sleep 1; shot turn2
 adb shell input keyevent KEYCODE_BACK; sleep 1; shot back_gesture
