@@ -7,6 +7,15 @@ var COL = ['#ffc72c', '#f0563d', '#4aa3e8', '#b07bea', '#5fcf8f', '#f58cc0'], LA
 var S = null, slot = 0, cur = 0, P = null, M = [], busy = false, skip = false, hot = null;
 var names = E.TOWNS.map(function (t) { return t[0]; });
 
+/* ---------- phone or TV ---------- */
+var TOUCH = /[?&]touch/.test(location.search) || !/[?&]tv/.test(location.search) && (function () {
+  try { if (window.Native) return !!window.Native.touch(); } catch (e) { return false; }
+  return navigator.maxTouchPoints > 0 && window.matchMedia('(pointer: coarse)').matches;
+})();
+var pad = false; // someone is using buttons on a phone, so show the highlight
+document.body.className = TOUCH ? 'touch' : 'tv';
+function lit(L, k) { return TOUCH && !pad ? L.items.length === 1 || !!L.items[k].main || L.twice && k === L.idx : k === L.idx; }
+
 /* ---------- storage ---------- */
 var mem = {};
 function put(k, v) { mem[k] = v; try { if (window.Native) window.Native.save(k, v); else localStorage.setItem('deadice.' + k, v); } catch (e) { } }
@@ -75,7 +84,7 @@ function drawMap() {
   var o = '', top = '', base;
   polys.forEach(function (p, i) {
     var f = S ? S.t[i].o : -1;
-    o += '<polygon points="' + p + '" fill="' + (f < 0 ? LAND : COL[f]) + '" fill-opacity="' + (f < 0 ? 1 : 0.62) + '" stroke="' + BG + '" stroke-width="7" stroke-linejoin="round"/>';
+    o += '<polygon data-t="' + i + '" points="' + p + '" fill="' + (f < 0 ? LAND : COL[f]) + '" fill-opacity="' + (f < 0 ? 1 : 0.62) + '" stroke="' + BG + '" stroke-width="7" stroke-linejoin="round"/>';
   });
   base = o; o = '';
   if (hot) o += '<polygon points="' + polys[hot.i] + '" fill="' + hot.c + '"/>';
@@ -117,8 +126,8 @@ function townHtml(i) {
   return '<div class="town" style="border-color:' + (f < 0 ? LAND : COL[f]) + '"><h2>' + T[0] + '</h2><div class="own">' + (f === 0 ? 'Yours' : E.fname(S, f)) + ', ' + E.KINDS[T[3]].name.toLowerCase() + (T[4] ? ' city' : '') +
     (def ? ', +' + def + '% defence' : '') + '</div>' + armyHtml(t.a) + '<p>' + (f === 0 ? 'Makes ' + price(y) + '. ' + (b.length ? b.join(', ') + '. ' : '') + (E.slots(i) - b.length) + ' of ' + E.slots(i) + ' lots free.' : T[5] + (b.length ? ' <b>' + b.join(', ') + '.</b>' : '')) + '</p></div>';
 }
-function rowHtml(it, on) {
-  return '<div class="row' + (on ? ' on' : '') + (it.dis ? ' dis' : '') + '"><div><div class="l">' + it.l + '</div>' + (it.d ? '<div class="d">' + it.d + '</div>' : '') + '</div>' + (it.v !== undefined ? '<div class="v">' + it.v + '</div>' : '') + '</div>';
+function rowHtml(it, on, k) {
+  return '<div data-i="' + k + '" class="row' + (on ? ' on' : '') + (it.dis ? ' dis' : '') + '"><div><div class="l">' + it.l + '</div>' + (it.d ? '<div class="d">' + (TOUCH && it.td || it.d) + '</div>' : '') + '</div>' + (it.v !== undefined ? '<div class="v">' + it.v + '</div>' : '') + '</div>';
 }
 function draw() {
   drawMap();
@@ -127,9 +136,10 @@ function draw() {
     $('top').innerHTML = P.top !== undefined ? P.top : topHtml();
     $('card').innerHTML = P.card || '';
     // keep long lists on screen
-    var n = P.items.length, max = P.max || 6, from = Math.max(0, Math.min(P.idx - max + 2, n - max));
-    $('list').innerHTML = P.items.slice(from, from + max).map(function (it, k) { return rowHtml(it, !P.map && k + from === P.idx); }).join('');
-    $('hint').innerHTML = (P.hint || '<b>OK</b> choose &nbsp; <b>Back</b> go back') + (n > max && !P.map ? ' &nbsp; ' + (P.idx + 1) + ' of ' + n : '');
+    var n = P.items.length, max = TOUCH ? n : P.max || 6, from = Math.max(0, Math.min(P.idx - max + 2, n - max)), top = P.shown ? $('list').scrollTop : 0; P.shown = true;
+    $('list').innerHTML = P.items.slice(from, from + max).map(function (it, k) { return rowHtml(it, !P.map && lit(P, k + from), k + from); }).join(''); $('list').scrollTop = top;
+    if (TOUCH) $('hint').innerHTML = P.root ? '' : P.map ? '<div class="btn" data-b="menu">Menu</div><div class="btn go" data-b="end">End turn</div>' : '<div class="btn" data-b="back">Back</div>';
+    else $('hint').innerHTML = (P.hint || '<b>OK</b> choose &nbsp; <b>Back</b> go back') + (n > max && !P.map ? ' &nbsp; ' + (P.idx + 1) + ' of ' + n : '');
   }
   drawCoach(); drawModal();
 }
@@ -140,8 +150,8 @@ function focusItem(L) { var it = L.items[L.idx]; if (it && it.focus) it.focus();
 function drawModal() {
   var m = M[M.length - 1], el = $('modal'); el.style.display = m ? 'block' : 'none'; if (!m) { el.innerHTML = ''; return; }
   if (m.draw) { el.innerHTML = m.draw(m); return; }
-  var rows = m.items.map(function (it, k) { return rowHtml(it, k === m.idx); }).join('');
-  el.innerHTML = '<div class="box"><h1>' + m.title + '</h1><div class="t">' + (m.text || '') + '</div>' + (m.cols ? '<div class="cols" style="grid-template-columns:repeat(' + m.cols + ',1fr)">' + rows + '</div>' : rows) + '</div>';
+  var rows = m.items.map(function (it, k) { return rowHtml(it, lit(m, k), k); }).join('');
+  el.innerHTML = '<div class="box"><h1>' + m.title + '</h1><div class="t">' + (m.text || '') + '</div>' + (m.cols ? '<div class="cols" style="grid-template-columns:repeat(' + m.cols + ',1fr)">' + rows + '</div>' : '<div class="rows' + (m.items.length > 5 ? ' two' : '') + '">' + rows + '</div>') + '</div>';
 }
 function openModal(m) { if (busy && !window._watching && performance.now() - mash < 500) quiet = performance.now() + 450; // do not let OK mashed to skip ahead answer this
   console.log('DEADICE window ' + (m.title || 'battle')); m.idx = m.idx || 0; M.push(m); draw(); }
@@ -158,7 +168,7 @@ function tell(title, text, label) { return ask(title, text, [{ l: label || 'Cont
 
 /* ---------- input ---------- */
 var quiet = 0, mash = -1e9, stepKeys = { up: -1, down: 1, left: -1, right: 1 };
-window.tv = function (k) { return window._watching ? window._watchKey(k) : press(k); };
+window.tv = function (k) { if (k !== 'back') pad = true; return window._watching ? window._watchKey(k) : press(k); };
 function press(k) {
   var m = M[M.length - 1];
   if (k === 'ok' && performance.now() < quiet) return true; // OK mashed to skip rival turns should not open a menu
@@ -193,6 +203,37 @@ function mapKey(k) {
   if (k === 'back' || k === 'play') { snd.tick(); command(); return; }
   var n = neighbour(cur, k); if (n >= 0) { cur = n; snd.tick(); mapView(); }
 }
+/* Taps and mouse clicks. Everything here ends up as the same presses the remote makes. */
+document.addEventListener('click', function (e) {
+  var t = e.target, at = function (q) { return t.closest ? t.closest(q) : null; }, el, m = M[M.length - 1]; pad = false;
+  if (window._watching) { if ((el = at('[data-w]'))) window._watchKey(el.getAttribute('data-w')); return; }
+  if (m) {
+    if ((el = at('#modal [data-i]'))) { m.idx = +el.getAttribute('data-i'); if (m.fx) m.fx = null; press('ok'); }
+    else if (!at('.box') && !m.battle && m.back !== undefined) press('back');
+    return;
+  }
+  if (busy) { press('ok'); return; }
+  if (!P) return;
+  if ((el = at('[data-b]'))) {
+    var b = el.getAttribute('data-b'); if (b === 'back') press('back'); else if (b === 'menu') { snd.tick(); command(); }
+    else { snd.ok(); if (idleBorder()) command(); else endTurn(); }
+    return;
+  }
+  if ((el = at('#list [data-i]'))) {
+    var k = +el.getAttribute('data-i'), side = at('[data-k]'), it = P.items[k];
+    if (P.map) { if (it.dis) { snd.no(); return; } townMenu(cur); }
+    P.idx = k; focusItem(P);
+    if (side && P.items[k][side.getAttribute('data-k')]) { snd.tick(); P.items[k][side.getAttribute('data-k')](); draw(); }
+    else if (P.items[k].left && TOUCH) return; // the numbers only change with plus and minus
+    else press('ok');
+    return;
+  }
+  if ((el = at('[data-t]'))) {
+    var i = +el.getAttribute('data-t'), j = P.items.findIndex(function (x) { return x.town === i; });
+    if (j >= 0) { var again = P.idx === j; P.idx = j; focusItem(P); if (P.twice && !again) { snd.tick(); draw(); } else press('ok'); }
+    else if (S) { cur = i; snd.tick(); mapView(); }
+  }
+});
 var KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', ' ': 'play', Escape: 'back', Backspace: 'back', GoBack: 'back' };
 window.addEventListener('keydown', function (e) { var k = KEYS[e.key]; if (k) { e.preventDefault(); window.tv(k); } });
 
@@ -222,17 +263,17 @@ function targetMenu(i) {
   setPanel({ card: '<div class="town" style="border-color:' + COL[0] + '"><h2>From ' + names[i] + '</h2>' + armyHtml(rd) + '</div>', max: 5, onBack: function () { townMenu(i); }, items: list.map(function (j) {
     var own = S.t[j].o === 0, why = own ? '' : E.canAttack(S, 0, j);
     return { l: (own ? 'March to ' : 'Attack ') + names[j], d: own ? 'Yours, strength ' + E.power(S.t[j].a) : why || E.fname(S, S.t[j].o) + ', strength ' + E.power(S.t[j].a) + '. ' + chance(E.odds(S, i, j, rd)) + '.', dis: !!why,
-      v: own || why ? '' : E.attackCost(S, 0) + ' fuel', focus: function () { P.arrow = [i, j]; P.sel = j; }, go: function () { armyMenu(i, j, function () { targetMenu(i); }); } };
+      v: own || why ? '' : E.attackCost(S, 0) + ' fuel', town: j, focus: function () { P.arrow = [i, j]; P.sel = j; }, go: function () { armyMenu(i, j, function () { targetMenu(i); }); } };
   }) });
 }
 function armyMenu(from, to, back) {
   var rd = E.ready(S, from), a = rd.slice(), own = S.t[to].o === 0; if (a[0] > 0 && E.count(S.t[from].a) === E.count(a) && E.count(a) > 1) a[0]--;
   function show(idx) {
-    var left = E.count(S.t[from].a) - E.count(a), items = [{ l: own ? 'March' : 'Attack', dis: !E.count(a), v: 'Strength ' + E.power(a), d: (own ? '' : (E.odds(S, from, to, a) >= 3 ? 'No contest' : chance(E.odds(S, from, to, a))) + '. ') + (left ? left + ' stay behind' : names[from] + ' is left empty'),
+    var left = E.count(S.t[from].a) - E.count(a), items = [{ main: true, l: own ? 'March' : 'Attack', dis: !E.count(a), v: 'Strength ' + E.power(a), d: (own ? '' : (E.odds(S, from, to, a) >= 3 ? 'No contest' : chance(E.odds(S, from, to, a))) + '. ') + (left ? left + ' stay behind' : names[from] + ' is left empty'),
       go: function () { if (own) { E.move(S, from, to, a); save(); cur = to; mapView(); } else attack(from, to, a.slice()); } }];
     [0, 1, 2].forEach(function (k) {
       if (!rd[k]) return;
-      items.push({ l: E.UNITS[k].plural, d: 'Left and right to change', v: '◀ ' + a[k] + ' of ' + rd[k] + ' ▶', left: function () { a[k] = Math.max(0, a[k] - 1); show(P.idx); }, right: function () { a[k] = Math.min(rd[k], a[k] + 1); show(P.idx); }, go: function () { a[k] = a[k] === rd[k] ? 0 : rd[k]; show(P.idx); } });
+      items.push({ l: E.UNITS[k].plural, d: 'Left and right to change', v: TOUCH ? '<u data-k="left">−</u><s>' + a[k] + ' of ' + rd[k] + '</s><u data-k="right">+</u>' : '<span data-k="left">◀</span> ' + a[k] + ' of ' + rd[k] + ' <span data-k="right">▶</span>', td: 'Strength ' + E.UNITS[k].pow + ' each', left: function () { a[k] = Math.max(0, a[k] - 1); show(P.idx); }, right: function () { a[k] = Math.min(rd[k], a[k] + 1); show(P.idx); }, go: function () { a[k] = a[k] === rd[k] ? 0 : rd[k]; show(P.idx); } });
     });
     setPanel({ card: townHtml(to).replace(/<p>.*<\/p>/, ''), items: items, idx: idx, onBack: back, arrow: [from, to], sel: to, army: true });
   }
@@ -243,7 +284,7 @@ function recruitMenu(i, idx) {
   setPanel({ card: townHtml(i), idx: idx, onBack: function () { townMenu(i); }, hint: '<b>OK</b> recruit one &nbsp; <b>Right</b> as many as you can feed &nbsp; <b>Back</b> done', items: E.UNITS.map(function (u, k) {
     var why = E.canRecruit(S, 0, i, k), eats = u.food ? 'Eats ' + u.food + ' food a turn.' : 'Burns ' + u.fuel + ' fuel a turn.';
     if (!why && u.food && S.f[0].res[1] + inc[1] - u.food < 0) eats = '<b>You would run out of food next turn.</b>';
-    return { l: u.name + ', strength ' + u.pow, d: why ? why + '. ' + u.d : u.d + ' ' + eats, v: price(E.unitCost(S, 0, k)).replace(', ', '<br>'), dis: !!why, go: function () { E.recruit(S, 0, i, k); did('r'); save(); recruitMenu(i, P.idx); },
+    return { l: u.name + ', strength ' + u.pow, d: why ? why + '. ' + u.d : u.d + ' ' + eats, v: price(E.unitCost(S, 0, k)).replace(', ', '<br>') + (TOUCH && !why ? '<u data-k="right">Max</u>' : ''), dis: !!why, go: function () { E.recruit(S, 0, i, k); did('r'); save(); recruitMenu(i, P.idx); },
       right: function () { var n = 0; while (S.f[0].res[1] + E.forecast(S, 0)[1] - u.food >= (u.food ? 0 : -1e9) && S.f[0].res[2] + E.forecast(S, 0)[2] - u.fuel - (u.fuel ? u.cost[2] : 0) >= (u.fuel ? 0 : -1e9) && E.recruit(S, 0, i, k)) n++; (n ? snd.ok : snd.no)(); if (n) did('r'); save(); recruitMenu(i, P.idx); } };
   }) });
 }
@@ -270,8 +311,9 @@ function drawCoach() {
 function coachText() {
   var c = S.coach, h = S.f[0].home, H = names[h], f = P.items[0] ? P.items[0].l : '', on = function (l) { return P.items.some(function (x) { return x.l === l; }); };
   if (S.turn > 2) return '';
+  if (TOUCH) return touchCoach(c, h, H, f);
   if (S.turn === 2) return P.map ? 'New supplies are in, and your recruits can move. From here it is the same again: find a town weaker than your army and take it.' : '';
-  var step = !c.a && S.f[0].res[2] >= 5 && E.count(E.ready(S, h)) ? 'a' : !c.r && !E.canRecruit(S, 0, h, 0) ? 'r' : !c.b && E.slots(h) > S.t[h].b.length && S.f[0].res[0] >= 10 ? 'b' : 'e';
+  var step = nextStep(c, h);
   if (step === 'e') return P.map ? '<b>That is a full turn.</b> Press <b>Back</b>, then choose <b>End turn</b>.' : 'Nicely done. Press <b>Back</b> to return to the map.';
   if (P.map) return cur === h ? (step === 'a' ? '<b>' + H + ' is yours.</b> The number is how strong your army is there. Press <b>OK</b> to give orders.' : step === 'r' ? '<b>That town is yours now.</b> Each extra attack this turn costs more fuel, so build up instead. Press <b>OK</b> on ' + H + '.' : 'Press <b>OK</b> on ' + H + ' once more. There is room to build.')
     : (step === 'r' ? '<b>That town is yours now.</b> Time to bring in more people. ' : '') + 'Use the <b>arrows</b> to go to <b>' + H + '</b>, the town with the star.';
@@ -281,6 +323,19 @@ function coachText() {
   if (/^Scrapper/.test(f)) return c.r ? 'Good. Recruit more if you like: they can move next turn. Then press <b>Back</b>.' : 'People eat, so watch your food, the middle number up top. Press <b>OK</b> to recruit a <b>Scrapper</b>.';
   if (f === 'Greenhouse') return 'A <b>Greenhouse</b> feeds a bigger army. A <b>Fuel still</b> lets you attack more often. Either is a good first pick.';
   return 'Press <b>Back</b> to return.';
+}
+function nextStep(c, h) { return !c.a && S.f[0].res[2] >= 5 && E.count(E.ready(S, h)) ? 'a' : !c.r && !E.canRecruit(S, 0, h, 0) ? 'r' : !c.b && E.slots(h) > S.t[h].b.length && S.f[0].res[0] >= 10 ? 'b' : 'e'; }
+function touchCoach(c, h, H, f) {
+  if (S.turn === 2) return P.map ? 'New supplies are in, and your recruits can move. From here it is the same again: find a town weaker than your army and take it.' : '';
+  var step = nextStep(c, h), home = P.map || P.items.some(function (x) { return x.l === 'March or attack'; });
+  if (home && step === 'e') return '<b>That is a full turn.</b> ' + (P.map ? 'Tap <b>End turn</b>.' : 'Tap <b>Back</b>, then <b>End turn</b>.');
+  if (home && cur !== h) return (step === 'r' ? '<b>That town is yours now.</b> Time to bring in more people. ' : '') + 'Tap <b>' + H + '</b>, the town with the star.';
+  if (home) return step === 'a' ? '<b>' + H + ' is yours.</b> The number is how strong your army is there. Tap <b>March or attack</b>.' : step === 'r' ? 'Each extra attack this turn costs more fuel, so build up instead. Tap <b>Recruit</b>.' : 'There is room to build here. Tap <b>Build</b>.';
+  if (/^(Attack|March to) ./.test(f) && !P.army) return 'You can reach these towns, easiest first. <b>' + f.replace(/^\S+ /, '') + '</b> is an easy start. Tap it on the map or in the list.';
+  if (P.army) return '<b>Plus and minus</b> change who goes. Leaving someone home is wise. Now tap <b>Attack</b>.';
+  if (/^Scrapper/.test(f)) return c.r ? 'Good. Recruit more if you like: they can move next turn. Then tap <b>Back</b>.' : 'People eat, so watch your food, the middle number up top. Tap <b>Scrapper</b> to recruit one.';
+  if (f === 'Greenhouse') return 'A <b>Greenhouse</b> feeds a bigger army. A <b>Fuel still</b> lets you attack more often. Either is a good first pick.';
+  return 'Tap <b>Back</b>.';
 }
 function did(k) { if (S.coach) S.coach[k] = 1; }
 
@@ -309,7 +364,7 @@ function battle(B) { // resolves when the fight is over
     m.draw = function () {
       var read = B.done || !B.read ? '' : '<div class="read"><h4>What they might do</h4>' + E.TACTICS.map(function (t, k) { var p = Math.round(B.read[k] * 100); return '<div><span>' + t.name + '</span><u><i style="width:' + p + '%"></i></u><em>' + p + '%</em></div>'; }).join('') + '</div>';
       return '<div class="fight">' + side(me, 'L') + side(foe, 'R') + '<div class="mid"><div class="rd">' + names[B.to] + (B.done ? '' : ', round ' + B.round + ' of ' + B.max) + '</div><div class="big' + (m.fx ? ' pop' : '') + '">' + big + '</div><div class="t">' + txt + '</div>' + read + '</div>' +
-        '<div class="cols cards">' + m.items.map(function (it, k) { return rowHtml(it, k === m.idx); }).join('') + '</div><div class="foot"><span class="hk">Left and right</span> pick, <span class="hk">OK</span> commit</div>' + (S.coach && !B.done && !S.coach.f ? '<div class="tip">' + (B.round === 1 ? 'The bars show what they are likely to do. They lean toward <b>' + E.TACTICS[top()].name + '</b>, and <b>' + E.TACTICS.filter(function (x) { return x.beats === top(); })[0].name + '</b> beats that.' : 'Read them again. Using the same tactic twice in a row is weaker.') + '</div>' : '') + '</div>';
+        '<div class="cols cards">' + m.items.map(function (it, k) { return rowHtml(it, lit(m, k), k); }).join('') + '</div><div class="foot"><span class="hk">Left and right</span> pick, <span class="hk">OK</span> commit</div>' + (S.coach && !B.done && !S.coach.f ? '<div class="tip">' + (B.round === 1 ? 'The bars show what they are likely to do. They lean toward <b>' + E.TACTICS[top()].name + '</b>, and <b>' + E.TACTICS.filter(function (x) { return x.beats === top(); })[0].name + '</b> beats that.' : 'Read them again. Using the same tactic twice in a row is weaker.') + '</div>' : '') + '</div>';
     };
     function top() { return B.read.indexOf(Math.max.apply(null, B.read)); }
     function items() {
@@ -426,11 +481,12 @@ async function event() {
 }
 
 /* ---------- command menu ---------- */
+function idleBorder() { return E.owned(S, 0).filter(function (i) { return E.count(E.ready(S, i)) && Z.nb[i].some(function (j) { return S.t[j].o !== 0; }); }).length; }
 async function command() {
   mapView();
-  var back = E.idle(S, 0).length, idle = E.owned(S, 0).filter(function (i) { return E.count(E.ready(S, i)) && Z.nb[i].some(function (j) { return S.t[j].o !== 0; }); }).length;
+  var back = E.idle(S, 0).length, idle = idleBorder();
   var k = await ask('Turn ' + S.turn, idle ? idle + ' border town' + (idle > 1 ? 's have' : ' has') + ' troops that have not moved.' : 'All your border troops have their orders.', [
-    { l: 'End turn' }, { l: 'Send troops to the front', d: back ? back + ' quiet town' + (back > 1 ? 's have' : ' has') + ' troops to move up' : 'Nobody is waiting in a quiet town', dis: !back }, { l: 'Trade', d: 'Swap food, scrap and fuel' }, { l: 'Rivals and truces' }, { l: 'Your crew', d: S.renown + ' renown' + (S.tier < E.RENOWN.length ? ', next reward at ' + E.RENOWN[S.tier] : '') }, { l: 'How to play' }, { l: 'Settings' }, { l: 'Save and quit' }], { back: 8 });
+    { l: 'End turn', main: true }, { l: 'Send troops to the front', d: back ? back + ' quiet town' + (back > 1 ? 's have' : ' has') + ' troops to move up' : 'Nobody is waiting in a quiet town', dis: !back }, { l: 'Trade', d: 'Swap food, scrap and fuel' }, { l: 'Rivals and truces' }, { l: 'Your crew', d: S.renown + ' renown' + (S.tier < E.RENOWN.length ? ', next reward at ' + E.RENOWN[S.tier] : '') }, { l: 'How to play' }, { l: 'Settings' }, { l: 'Save and quit' }], { back: 8 });
   if (k === 0) endTurn(); else if (k === 1) { E.marchIdle(S, 0); save(); mapView(); } else if (k === 2) trade(4); else if (k === 3) rivals(0); else if (k === 4) crew(); else if (k === 5) { await help(); } else if (k === 6) settings(); else if (k === 7) { save(); S = null; title(); }
 }
 async function trade(idx) {
@@ -447,15 +503,15 @@ async function rivals(idx) {
 async function crew() { await tell('Your crew', '<div class="crew">' + S.perks.map(function (p) {
   var x = E.PERKS[p]; return '<p><b>' + (x && p !== E.STARTS[S.start].perk ? x.name : 'From ' + names[E.STARTS[S.start].t]) + '.</b> ' + (p === E.STARTS[S.start].perk ? E.STARTS[S.start].d : x.d) + '</p>'; }).join('') + '</div><p>Earn renown by taking towns, holding off attacks and making good choices.</p>', 'Done'); }
 async function settings() {
-  var k = await ask('Settings', '', [{ l: 'Sound', v: opt.sound ? 'On' : 'Off' }, { l: 'Rival turns', v: opt.fast ? 'Fast' : 'Normal' }, { l: 'Screen size', d: 'Make it smaller if your TV cuts off the edges', v: opt.size + '%' }, { l: 'Done' }], { back: 3, idx: settings.i || 0 });
+  var k = await ask('Settings', '', [{ l: 'Sound', v: opt.sound ? 'On' : 'Off' }, { l: 'Rival turns', v: opt.fast ? 'Fast' : 'Normal' }, { l: 'Screen size', d: 'Make it smaller if the edges are cut off', v: opt.size + '%' }, { l: 'Done' }], { back: 3, idx: settings.i || 0 });
   if (k === 0) opt.sound = opt.sound ? 0 : 1; if (k === 1) opt.fast = opt.fast ? 0 : 1; if (k === 2) { opt.size = opt.size > 90 ? opt.size - 2 : 100; fit(); } put('opt', JSON.stringify(opt)); settings.i = k; if (k < 3) await settings(); else settings.i = 0;
 }
 async function help() {
   var G = E.GOAL;
   var pages = [
     ['The goal', '<p>Hold <b>' + G + ' of ' + E.TOWNS.length + ' towns</b>, or wipe out all four rivals. If a rival gets to ' + G + ' first, you lose.</p><p>The number on each town is the strength of the army there. At ' + E.PACT + ' towns the rivals team up against you. Stars mark home bases. Take one and you get half of what they had stored.</p>'],
-    ['Your turn', '<p>Pick a town and press <b>OK</b> to march, recruit or build. Each fighter moves once a turn, and new recruits wait until the next one.</p><p>When you are done, press <b>Back</b> and choose <b>End turn</b>.</p>'],
-    ['Supplies', '<p><b>Scrap</b> pays for troops and buildings. <b>Food</b> feeds your fighters every turn. <b>Fuel</b> is what an attack costs, and each extra attack in the same turn costs more than the last.</p><p>Too much of one thing? <b>Trade</b> is in the Back menu.</p><p>Run out of food and people leave. In <b>winter</b> food is cut in half, but the ice roads make attacks almost free. Stock up in the fall.</p>'],
+    ['Your turn', TOUCH ? '<p>Tap a town, then choose to march, recruit or build. Each fighter moves once a turn, and new recruits wait until the next one.</p><p>When you are done, tap <b>End turn</b>.</p>' : '<p>Pick a town and press <b>OK</b> to march, recruit or build. Each fighter moves once a turn, and new recruits wait until the next one.</p><p>When you are done, press <b>Back</b> and choose <b>End turn</b>.</p>'],
+    ['Supplies', '<p><b>Scrap</b> pays for troops and buildings. <b>Food</b> feeds your fighters every turn. <b>Fuel</b> is what an attack costs, and each extra attack in the same turn costs more than the last.</p><p>Too much of one thing? <b>Trade</b> is in the ' + (TOUCH ? 'menu' : 'Back menu') + '.</p><p>Run out of food and people leave. In <b>winter</b> food is cut in half, but the ice roads make attacks almost free. Stock up in the fall.</p>'],
     ['Battles', '<p><b>Rush</b> beats Flank. <b>Flank</b> beats Hold. <b>Hold</b> beats Rush.</p><p>The bars show what the enemy is leaning toward. Pick the tactic that beats it. Rigs are best at Rush, Enforcers at Hold and Scrappers at Flank, and doing the same thing twice in a row is weaker.</p><p>Attackers have five rounds to break through.</p>']];
   for (var i = 0; i < pages.length; i++) if (await ask(pages[i][0], pages[i][1], [{ l: i < 3 ? 'Next' : 'Got it' }], { back: 1 }) === 1) return; // Back leaves the help
 }
@@ -469,7 +525,7 @@ function title() {
   items.push({ l: 'New campaign', go: function () { pickStart(0); } });
   if (any) items.push({ l: 'Load campaign', go: slots });
   items.push({ l: 'Watch a game', go: function () { window._watchStart(); } }, { l: 'How to play', go: help }, { l: 'Settings', go: settings });
-  setPanel({ top: LOGO + '<div class="lead">The power went out for good. The towns of Alberta did not. Take the province back, one frozen highway at a time.</div>', items: items, hint: '<b>Arrows</b> move &nbsp; <b>OK</b> choose', onBack: function () { if (window.Native) window.Native.exit(); } });
+  setPanel({ top: LOGO + '<div class="lead">The power went out for good. The towns of Alberta did not. Take the province back, one frozen highway at a time.</div>', items: items, hint: '<b>Arrows</b> move &nbsp; <b>OK</b> choose', root: true, onBack: function () { if (window.Native) window.Native.exit(); } });
 }
 function towns(n) { return n + (n === 1 ? ' town' : ' towns'); }
 function describe(s) { return names[E.STARTS[s.start].t] + ', turn ' + s.turn + ', ' + towns(E.owned(s, 0).length) + ', ' + E.DIFF[s.diff].name + (s.long ? ', long' : ''); }
@@ -479,8 +535,8 @@ async function slots() {
   if (k < 3) load(k);
 }
 function pickStart(idx) {
-  setPanel({ top: '<div class="season" style="margin-bottom:16px"><span>Where do you start?</span></div>', max: 5, idx: idx, onBack: title, items: E.STARTS.map(function (s, k) {
-    return { l: names[s.t], d: s.d, v: s.tag, focus: function () { P.sel = s.t; }, go: function () { pickDiff(k); } };
+  setPanel({ top: '<div class="season" style="margin-bottom:16px"><span>Where do you start?</span></div>', max: 5, twice: true, idx: idx, onBack: title, items: E.STARTS.map(function (s, k) {
+    return { l: names[s.t], d: s.d, v: s.tag, town: s.t, focus: function () { P.sel = s.t; }, go: function () { pickDiff(k); } };
   }) });
 }
 async function pickDiff(st) {
@@ -497,12 +553,14 @@ async function pickDiff(st) {
 
 /* ---------- start ---------- */
 // Measure the real visible area. On Android, innerWidth can grow to fit oversized content, which once left the TV showing a quarter of the game.
-function fit() { var a = $('screen'), w = a.clientWidth, h = a.clientHeight; if (!w || !h) return; var k = Math.min(w / 1920, h / 1080) * opt.size / 100, s = $('stage').style; s.transform = 'scale(' + k + ')'; s.left = (w - 1920 * k) / 2 + 'px'; s.top = (h - 1080 * k) / 2 + 'px'; }
+function fit() { var a = $('screen'), w = a.clientWidth, h = a.clientHeight; if (!w || !h) return; var W = 1920, H = 1080, s = $('stage').style;
+  if (TOUCH) { H = 800; W = H * w / h; if (W < 1422) { H = 1422 * h / w; W = 1422; } W = Math.min(W, 1900); } // phones: a smaller canvas, so everything on it is bigger
+  var k = Math.min(w / W, h / H) * opt.size / 100; s.width = W + 'px'; s.height = H + 'px'; s.transform = 'scale(' + k + ')'; s.left = (w - W * k) / 2 + 'px'; s.top = (h - H * k) / 2 + 'px'; }
 window.addEventListener('resize', fit); fit(); setTimeout(fit, 300); setTimeout(fit, 1500);
 window._press = press;
 window._newGame = function (st, k) { M = []; busy = false; S = E.newGame(st, k, (Date.now() ^ (Math.random() * 1e9)) | 0); cur = S.f[0].home; mapView(); };
 window._title = function () { S = null; title(); };
 window._dbg = function () { return { S: S, cur: cur, P: P, M: M, busy: busy || performance.now() < quiet }; };
 title(); console.log('DEADICE ready'); setTimeout(function () { console.log('DEADICE timers ok'); }, 500);
-if (document.fonts) document.fonts.ready.then(function () { var b = $('stage').getBoundingClientRect(); console.log('DEADICE screen ' + $('screen').clientWidth + 'x' + $('screen').clientHeight + ' x' + devicePixelRatio + ' stage ' + Math.round(b.width) + 'x' + Math.round(b.height) + ' font ' + document.fonts.check('800 20px C')); });
+if (document.fonts) document.fonts.ready.then(function () { var b = $('stage').getBoundingClientRect(); console.log('DEADICE screen ' + $('screen').clientWidth + 'x' + $('screen').clientHeight + ' x' + devicePixelRatio + ' stage ' + Math.round(b.width) + 'x' + Math.round(b.height) + ' font ' + document.fonts.check('800 20px C') + (TOUCH ? ' touch' : ' tv')); });
 })();

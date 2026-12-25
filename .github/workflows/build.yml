@@ -53,11 +53,31 @@ jobs:
           mkdir /tmp/shots && for f in tv-*.png; do cp "$f" /tmp/shots/; done
           cd /tmp/shots && git init -q && git checkout -qb "tv-screens-$API" && git add . && git -c user.name=ci -c user.email=ci@localhost commit -qm "TV screenshots, Android API $API"
           git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "tv-screens-$API"
+  phone-test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - name: Turn on KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, target: google_apis, arch: x86_64, profile: pixel_6, disable-animations: true, script: bash tests/phone.sh }
+      - name: Keep the latest phone screenshots on their own branch
+        if: always()
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          ls phone-*.png || exit 0
+          mkdir /tmp/shots && cp phone-*.png /tmp/shots/ && cd /tmp/shots && git init -q && git checkout -qb phone-screens && git add . && git -c user.name=ci -c user.email=ci@localhost commit -qm "Phone screenshots"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" phone-screens
   release:
-    needs: [build, tv-test]
+    needs: [build, tv-test, phone-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with: { name: apk }
       - env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create "v1.0.${{ github.run_number }}" DeadIce.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Dead Ice 1.0.${{ github.run_number }}" --notes "Sideload DeadIce.apk on your Android TV. Installs over older versions and keeps your saves."
+        run: gh release create "v1.0.${{ github.run_number }}" DeadIce.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Dead Ice 1.0.${{ github.run_number }}" --notes "Sideload DeadIce.apk on your Android TV or phone. Installs over older versions and keeps your saves."

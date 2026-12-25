@@ -2,8 +2,11 @@ package ca.jaybeehan.deadice;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.DisplayCutout;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -14,6 +17,7 @@ import android.webkit.WebSettings;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
 /** Full-screen shell: shows the game, passes it remote or gamepad presses, and stores its saves. */
 public class MainActivity extends Activity {
@@ -24,6 +28,11 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface public void save(String key, String value) { saves.edit().putString(key, value).commit(); }
         @JavascriptInterface public String load(String key) { return saves.getString(key, ""); }
+        /** True on phones and tablets, which get the touch layout. TVs do not. */
+        @JavascriptInterface public boolean touch() {
+            PackageManager pm = getPackageManager();
+            return pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) && !pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+        }
         @JavascriptInterface public void exit() { runOnUiThread(MainActivity.this::finish); }
     }
 
@@ -56,9 +65,30 @@ public class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(), "Native");
-        setContentView(web);
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(0xFF12201F);
+        frame.addView(web);
+        // Keep the game clear of a phone's camera hole.
+        frame.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= 28) {
+                DisplayCutout c = insets.getDisplayCutout();
+                if (c == null) v.setPadding(0, 0, 0, 0);
+                else v.setPadding(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom());
+            }
+            return insets;
+        });
+        setContentView(frame);
+        hideBars();
         web.loadUrl("file:///android_asset/index.html");
     }
+
+    @SuppressWarnings("deprecation") // still the one way that works from Android 6 up
+    private void hideBars() {
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+    @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) hideBars(); }
 
     private static String name(int code) {
         switch (code) {

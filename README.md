@@ -17,6 +17,10 @@ Or from a computer with adb: `adb connect TV_IP` then `adb install -r DeadIce.ap
 
 New versions install over the old one and keep your saves.
 
+## On a phone or tablet
+
+The same APK works. Open the download address in the phone's browser and install it. Phones get their own layout with bigger text and touch controls: tap a town, then tap what to do. Saves stay on each device.
+
 ## Controls
 
 | Button | What it does |
@@ -46,7 +50,7 @@ The game is plain JavaScript in `app/src/main/assets`:
 - `voices.js` has everything the rivals say. Easy to add your own lines.
 - `ui.js` and `style.css` are the screen.
 
-Open `app/src/main/assets/index.html` in Chrome to play on a computer: arrow keys, Enter and Esc.
+Open `app/src/main/assets/index.html` in Chrome to play on a computer: arrow keys, Enter and Esc, or the mouse. Add `?touch` to the address to see the phone layout.
 
 Choose **Watch a game** on the title screen, or open `index.html?watch`, to see it play itself. Watching never touches your saves.
 

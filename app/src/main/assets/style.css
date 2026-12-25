@@ -3,7 +3,11 @@
 @font-face{font-family:B;font-weight:500;src:url(fonts/barlow-latin-500-normal.woff2)}
 @font-face{font-family:B;font-weight:700;src:url(fonts/barlow-latin-700-normal.woff2)}
 :root{--bg:#12201f;--pan:#1c302e;--pan2:#28413e;--bone:#f5eedd;--dim:#a9bbb3;--you:#ffc72c;--bad:#ff7a5c;--good:#7fdca0}
-*{box-sizing:border-box;margin:0;padding:0}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#map1,#map2{pointer-events:none}
+u,s{text-decoration:none}
+.row,[data-t],[data-b],[data-w],[data-k]{cursor:pointer}
 html,body{width:100%;height:100%;overflow:hidden;background:var(--bg)}
 #screen{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden}
 #stage{position:absolute;width:1920px;height:1080px;left:0;top:0;transform-origin:0 0;color:var(--bone);font:500 28px/1.35 B,Roboto,sans-serif;overflow:hidden}
@@ -46,7 +50,7 @@ b{font-weight:700}
 .logo{font:800 150px/.82 C;color:var(--bone);margin:14px 0 18px}
 .logo i{font-style:normal;color:var(--you)}
 .lead{font-size:28px;color:var(--dim);margin-bottom:20px}
-#modal{position:absolute;left:0;top:0;width:1920px;height:1080px;display:none;background:rgba(10,18,17,.86)}
+#modal{position:absolute;left:0;top:0;width:100%;height:100%;display:none;background:rgba(10,18,17,.86)}
 .box{position:absolute;left:360px;width:1200px;top:50%;transform:translateY(-50%);background:var(--pan);padding:44px 52px}
 .box .row{background:var(--pan2)}
 .box h1{font:800 76px/1 C;margin-bottom:14px}
@@ -58,7 +62,7 @@ b{font-weight:700}
 .cols .row .v{text-align:left;margin:10px 0 0}
 .foot{font:600 28px/1 C;color:var(--dim);margin-top:20px}
 .ev{font-size:28px;color:var(--dim)}
-.fight{position:absolute;left:0;top:0;width:1920px;height:1080px;background:var(--bg)}
+.fight{position:absolute;left:0;top:0;width:100%;height:100%;background:var(--bg)}
 .side{position:absolute;overflow:hidden;top:0;width:600px;height:640px;padding:48px 52px;color:#12201f}
 .side.L{left:0}.side.R{right:0;text-align:right}
 .side h2{font:800 60px/1 C}.side h3{font:600 34px/1.2 C;min-height:42px}
@@ -108,3 +112,39 @@ b{font-weight:700}
 #coach.high{bottom:auto;top:30px}
 .tip{position:absolute;left:600px;right:48px;bottom:14px;padding:12px 22px;background:var(--bone);color:var(--bg);font-size:28px;line-height:1.3}
 .up{color:var(--good)}.dn{color:var(--bad)}
+
+/* ---------- phones and tablets: an 800-high canvas instead of 1080, so text and buttons come out bigger ---------- */
+.touch #map{left:14px;top:8px;width:844px;height:784px}
+.touch #legend{left:24px;bottom:104px;width:290px}.touch #legend div{font-size:25px;line-height:34px}.touch #legend svg{width:26px;height:26px;margin-right:10px}
+.touch #banner{left:20px;bottom:12px;font-size:32px;max-width:430px}
+.touch #panel{left:878px;right:20px;top:12px;bottom:12px;width:auto;height:auto}
+.touch .season{font-size:46px}.touch .season small{font-size:28px}.touch .sd{font-size:24px;margin:2px 0 6px}
+.touch #top{font-size:25px}.touch .prog{height:10px;margin:4px 0 10px}
+.touch .res{margin-bottom:10px}.touch .res div{padding:7px 12px;font-size:36px;grid-template-columns:32px auto 1fr;grid-column-gap:8px}.touch .res svg{width:30px;height:30px}.touch .res em{font-size:25px}
+.touch #panel:not(.idle) .sd,.touch #panel:not(.idle) .prog{display:none}.touch #panel:not(.idle) .res{margin-top:10px}
+.touch .town{padding:10px 18px;margin-bottom:8px}.touch .town h2{font-size:40px}.touch .town .own{font-size:26px;margin-bottom:2px}.touch .town p{font-size:24px;line-height:1.25}
+.touch .army{font-size:34px;margin:4px 0}.touch .army svg{width:36px;height:36px}.touch .army span{margin-right:22px}
+.touch #list{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.touch #panel.idle #list{opacity:1}
+.touch .row{min-height:78px;padding:8px 18px;background:var(--pan2)}.touch .row .l{font-size:34px}.touch .row .d{font-size:24px}.touch .row .v{font-size:31px}
+.touch .row.dis{background:var(--pan)}.touch .row:active{background:#3a5a55}
+.touch .row .v u{display:inline-block;min-width:104px;padding:0 14px;height:74px;font:800 44px/72px C;text-align:center;background:var(--bone);color:var(--bg);vertical-align:middle;margin-left:14px}
+.touch .row .v s{display:inline-block;min-width:110px;text-align:center;margin-left:14px}
+.touch #hint{display:flex;padding-top:8px;margin-top:0}.touch .btn{flex:1;height:72px;font:800 36px/72px C;text-align:center;background:var(--pan2);color:var(--bone)}.touch .btn+.btn{margin-left:12px}.touch .btn.go{background:var(--you);color:var(--bg);flex:1.6}
+.touch .btn:active{opacity:.7}
+.touch .logo{font-size:128px;margin:10px 0 12px}.touch .logo br{display:none}.touch .logo i{margin-left:26px}.touch .lead{font-size:26px;margin-bottom:14px}
+.touch .box{left:50%;transform:translate(-50%,-50%);padding:28px 36px;max-height:776px;overflow-y:auto}
+.touch .box h1{font-size:58px;margin-bottom:8px}.touch .box .t{font-size:28px;line-height:1.36;margin-bottom:14px}.touch .box .t p{margin-bottom:8px}
+.touch .two{display:grid;grid-template-columns:1fr 1fr;grid-gap:10px}.touch .two .row{margin:0;min-height:92px}
+.touch .crew{font-size:25px}
+.touch .side{width:30%;height:532px;padding:20px 28px}.touch .side h2{font-size:46px}.touch .side h3{font-size:28px;min-height:34px}.touch .bar{height:22px;margin-top:8px}
+.touch .side .u{font-size:38px;margin-top:8px}.touch .side .u svg{width:42px;height:42px}.touch .side .u small{font-size:27px}
+.touch .troops{left:28px;right:28px;bottom:12px;height:204px}.touch .troops i{width:54px;height:62px}.touch .troops svg{width:48px;height:48px}
+.touch .mid{left:30%;width:40%;height:532px;padding:18px 28px}.touch .mid .rd{font-size:28px}.touch .mid .big{font-size:56px;margin:6px 0 4px;min-height:58px}.touch .mid .t{font-size:26px;min-height:70px}
+.touch .read{margin-top:10px}.touch .read h4{font-size:27px;margin-bottom:4px}.touch .read div{font-size:32px;line-height:42px}
+.touch .cards{left:14px;right:14px;top:544px;bottom:12px}.touch .cards .row{min-height:0;padding:14px 18px}.touch .cards .row .l{font-size:42px}.touch .cards .row .d{font-size:24px;margin-top:4px}
+.touch .fight .foot{display:none}
+.touch .tip{left:31%;right:31%;bottom:276px;font-size:24px;padding:8px 16px}
+.touch .say{font-size:26px;padding:10px 16px;margin:10px 0 4px}.touch .say svg{width:42px;height:42px}.touch .say b{font-size:25px}
+.touch #coach{left:14px;bottom:8px;width:844px;font-size:27px;padding:12px 20px}.touch #coach.high{top:8px;bottom:auto}
+.touch #watch{padding:0 20px;font-size:30px}.touch #watch u{display:inline-block;padding:0 24px;margin-left:10px;background:var(--bg);color:var(--bone);height:52px;line-height:52px}
