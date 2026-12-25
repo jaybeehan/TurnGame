@@ -156,7 +156,7 @@ b{font-weight:700}
 .tall #panel{left:14px;right:14px;top:calc(var(--mh) + 22px);bottom:14px}
 .tall .row{min-height:84px}
 .tall .btn{height:84px;line-height:84px}
-.tall #coach{left:14px;width:calc(100% - 28px);bottom:auto;top:calc(var(--mh) - 88px)}.tall #coach.high{top:10px}
+.tall #coach{left:14px;width:calc(100% - 28px);top:auto;bottom:calc(100% - var(--mh) - 12px)}.tall #coach.high{top:10px;bottom:auto}
 .tall .box{width:calc(100% - 40px);max-height:calc(100% - 40px);padding:28px 30px}
 .tall .box .cols{grid-template-columns:1fr!important}.tall .cols .row{min-height:0}
 .tall .crew{grid-template-columns:1fr}

@@ -2,10 +2,12 @@
 import sys, os, random, pathlib
 from playwright.sync_api import sync_playwright
 out = sys.argv[1]; os.makedirs(out, exist_ok=True); url = pathlib.Path(__file__).resolve().parent.parent.joinpath('app/src/main/assets/index.html').as_uri(); bad = []
-OVER = "()=>{const W=innerWidth,H=innerHeight,b=[];document.querySelectorAll('.box,.cards .row,#panel,.side,.mid,.town,#hint,.btn,.tip,#coach').forEach(e=>{const r=e.getBoundingClientRect();if(!r.width)return;const c=e.className||e.id;if(r.top<-1||r.bottom>H+1||r.left<-1||r.right>W+1)b.push('off screen '+c+': '+e.textContent.slice(0,50));if(c!='side L'&&c!='side R'&&c!='box'&&(e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2))b.push('overflow '+c+': '+e.textContent.slice(0,50))});document.querySelectorAll('.row,.btn,[data-k]').forEach(e=>{const r=e.getBoundingClientRect();if(r.height&&r.height<28&&!(e.closest('#panel')&&document.getElementById('modal').style.display=='block'))b.push('small target '+e.textContent)});return b}"
+OVER = "()=>{const W=innerWidth,H=innerHeight,b=[];document.querySelectorAll('.box,.cards .row,#panel,.side,.mid,.town,#hint,.btn,.tip,#coach').forEach(e=>{const r=e.getBoundingClientRect();if(!r.width)return;const c=e.className||e.id;if(r.top<-1||r.bottom>H+1||r.left<-1||r.right>W+1)b.push('off screen '+c+': '+e.textContent.slice(0,50));if(c!='side L'&&c!='side R'&&c!='box'&&(e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2))b.push('overflow '+c+': '+e.textContent.slice(0,50))});const c=document.getElementById('coach').getBoundingClientRect(),t=document.getElementById('top').getBoundingClientRect();if(c.height&&c.bottom>t.top+1&&c.left<t.right&&c.right>t.left+1)b.push('the guide covers the panel');document.querySelectorAll('.row,.btn,[data-k]').forEach(e=>{const r=e.getBoundingClientRect();if(r.height&&r.height<28&&!(e.closest('#panel')&&document.getElementById('modal').style.display=='block'))b.push('small target '+e.textContent)});return b}"
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--no-sandbox'])
+    only = sys.argv[2:]
     for name, w, h, d in [('oppo', 898, 412, 3), ('small', 740, 360, 3), ('tablet', 1280, 800, 2), ('wide', 640, 360, 3), ('up_oppo', 412, 898, 3), ('up_small', 360, 640, 3), ('up_tablet', 800, 1280, 2)]:
+        if only and name not in only: continue
         pg = b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=d, is_mobile=True, has_touch=True).new_page(); pg.on('pageerror', lambda e: bad.append(name + ' ' + str(e))); pg.goto(url); pg.wait_for_timeout(300); rng = random.Random(3); shots = set()
         def look(n):
             for x in pg.evaluate(OVER): bad.append(f'{name} {n}: {x}')
