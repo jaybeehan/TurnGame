@@ -27,7 +27,7 @@ with sync_playwright() as p:
     bad = 0
     for g in pick:
         st, diff, thr, style, tr, bld = GAMES[g]; rng = random.Random(g)
-        pg = b.new_context(viewport={'width': 960, 'height': 540}, device_scale_factor=2).new_page()
+        pg = b.new_context(viewport={'width': 960, 'height': 540}, device_scale_factor=2, is_mobile=True).new_page()
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.add_init_script(f"let s={g*991+7};Math.random=()=>{{s=(s*16807)%2147483647;return s/2147483647}};Date.now=()=>{g}*1e6;try{{localStorage.setItem('deadice.opt','{{\"sound\":0,\"fast\":1}}')}}catch(e){{}}")
         pg.goto(url); pg.wait_for_timeout(150)

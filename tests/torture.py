@@ -6,7 +6,7 @@ OVER = "()=>{const b=[];document.querySelectorAll('.box,.cards .row,#panel,.side
 KEYS = ['Enter'] * 6 + ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] * 2 + ['Escape', ' ']
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--no-sandbox'])
-    ctx = b.new_context(viewport={'width': 960, 'height': 540}, device_scale_factor=2); pg = ctx.new_page(); pg.on('pageerror', lambda e: probs.append('script error: ' + str(e)[:200]))
+    ctx = b.new_context(viewport={'width': 960, 'height': 540}, device_scale_factor=2, is_mobile=True); pg = ctx.new_page(); pg.on('pageerror', lambda e: probs.append('script error: ' + str(e)[:200]))
     saved = lambda: pg.evaluate("()=>[0,1,2].map(n=>{try{const s=JSON.parse(localStorage.getItem('deadice.slot'+n)||'null');return s?[s.turn,s.f[0].res,s.t.map(t=>[t.o,t.a])]:null}catch(e){return 'corrupt'}})")
     st = lambda: pg.evaluate("()=>{const d=_dbg();return {S:d.S&&[d.S.turn,d.S.over],busy:d.busy,modal:d.M.length,p:!!d.P}}")
     pg.goto(url); pg.wait_for_timeout(200)

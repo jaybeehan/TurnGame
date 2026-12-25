@@ -88,6 +88,6 @@ window._watchKey = function (k) {
   return true;
 };
 window._step = step; window._watchSay = function (t) { bar(); say(t); }; // used by the video recorder
-window._stopWatch = function () { location.replace(location.href.split('?')[0]); }; // a clean restart, whatever was on screen
+window._stopWatch = function () { console.log('DEADICE watch stopped'); if (location.search) location.replace(location.href.split('?')[0]); else location.reload(); }; // a clean restart, whatever was on screen
 if (/[?&]watch/.test(location.search)) window._watchStart();
 })();

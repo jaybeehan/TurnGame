@@ -31,7 +31,8 @@ adb shell am force-stop $P; adb logcat -c; launch; has 'DEADICE ready'; sleep 3
 key $DOWN $DOWN $DOWN; shot title_watch; key $OK; key $RIGHT $RIGHT         # watch mode plays a real game on the TV
 for i in $(seq 14); do sleep 5; shot watch; done
 has 'end turn [2-9]' 60
-key $BACK; sleep 3; shot title_again
-key $BACK; sleep 3; adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q $P && { echo "Back on the title should leave the app"; exit 1; }
+key $BACK; has 'watch stopped' 5; sleep 6; shot title_again
+key $BACK; sleep 4; adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q $P && { echo "Back on the title should leave the app"; exit 1; }
 if log | grep -iE 'Uncaught|TypeError|SyntaxError|ReferenceError'; then exit 1; fi
+python3 tests/tvcheck.py tv-*.png
 echo "TV test passed"

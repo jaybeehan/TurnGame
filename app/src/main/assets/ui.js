@@ -435,12 +435,13 @@ async function pickDiff(st) {
 }
 
 /* ---------- start ---------- */
-function fit() { var k = Math.min(innerWidth / 1920, innerHeight / 1080), s = $('stage').style; s.transform = 'scale(' + k + ')'; s.left = (innerWidth - 1920 * k) / 2 + 'px'; s.top = (innerHeight - 1080 * k) / 2 + 'px'; }
-window.addEventListener('resize', fit); fit();
+// Measure the real visible area. On Android, innerWidth can grow to fit oversized content, which once left the TV showing a quarter of the game.
+function fit() { var a = $('screen'), w = a.clientWidth, h = a.clientHeight; if (!w || !h) return; var k = Math.min(w / 1920, h / 1080), s = $('stage').style; s.transform = 'scale(' + k + ')'; s.left = (w - 1920 * k) / 2 + 'px'; s.top = (h - 1080 * k) / 2 + 'px'; }
+window.addEventListener('resize', fit); fit(); setTimeout(fit, 300); setTimeout(fit, 1500);
 window._press = press;
 window._newGame = function (st, k) { M = []; busy = false; S = E.newGame(st, k, (Date.now() ^ (Math.random() * 1e9)) | 0); cur = S.f[0].home; mapView(); };
 window._title = function () { S = null; title(); };
 window._dbg = function () { return { S: S, cur: cur, P: P, M: M, busy: busy || performance.now() < quiet }; };
 title(); console.log('DEADICE ready'); setTimeout(function () { console.log('DEADICE timers ok'); }, 500);
-if (document.fonts) document.fonts.ready.then(function () { var b = $('stage').getBoundingClientRect(); console.log('DEADICE screen ' + innerWidth + 'x' + innerHeight + ' stage ' + Math.round(b.width) + 'x' + Math.round(b.height) + ' font ' + document.fonts.check('800 20px C')); });
+if (document.fonts) document.fonts.ready.then(function () { var b = $('stage').getBoundingClientRect(); console.log('DEADICE screen ' + $('screen').clientWidth + 'x' + $('screen').clientHeight + ' x' + devicePixelRatio + ' stage ' + Math.round(b.width) + 'x' + Math.round(b.height) + ' font ' + document.fonts.check('800 20px C')); });
 })();

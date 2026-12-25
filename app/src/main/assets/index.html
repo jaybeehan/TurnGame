@@ -1,15 +1,15 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Dead Ice</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="stylesheet" href="style.css"></head>
-<body><div id="stage">
+<body><div id="screen"><div id="stage">
 <svg id="map" viewBox="-20 -20 1120 1040"><g id="map0"></g><g id="map1"></g><g id="map2"></g></svg>
 <div id="legend"></div>
 <div id="banner"></div>
 <div id="panel"><div id="top"></div><div id="card"></div><div id="list"></div><div id="hint"></div></div>
 <div id="modal"></div>
 <div id="watch"></div>
-</div>
+</div></div>
 <script>
 // Plain old JavaScript on purpose: very old TVs cannot run the game, so say why instead of showing nothing.
 try { new Function('async function f(){} function* g(){} for (const x of []) {}'); if (!window.CSS || !CSS.supports('display', 'grid')) throw 0; } catch (e) {

@@ -6,7 +6,7 @@ os.makedirs(out, exist_ok=True); random.seed(4)
 url = pathlib.Path(__file__).resolve().parent.parent.joinpath('app/src/main/assets/index.html').as_uri()
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--no-sandbox'])
-    pg = b.new_page(viewport={'width': 960, 'height': 540}, device_scale_factor=2); errs = []
+    pg = b.new_page(viewport={'width': 960, 'height': 540}, device_scale_factor=2, is_mobile=True); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e))); pg.goto(url); pg.wait_for_timeout(300)
     key = lambda k, n=1: [pg.keyboard.press(k) for _ in range(n)]
     shots = set()
