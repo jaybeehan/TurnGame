@@ -23,6 +23,7 @@ PY
   done
   echo "NOT FOUND ON SCREEN: $1"; shot missing; return 1; }
 adb shell svc wifi disable || true; adb shell cmd connectivity airplane-mode enable || true; adb shell pm disable-user --user 0 com.android.vending || true; sleep 30
+adb shell settings put global hide_error_dialogs 1 || true; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true   # the emulator itself sometimes stalls
 adb shell settings put secure immersive_mode_confirmations confirmed || true
 adb install -r DeadIce.apk; adb logcat -c
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $P/.MainActivity
