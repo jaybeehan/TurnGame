@@ -2,6 +2,7 @@ package ca.jaybeehan.deadice;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -29,15 +30,19 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void save(String key, String value) { saves.edit().putString(key, value).commit(); }
         @JavascriptInterface public String load(String key) { return saves.getString(key, ""); }
         /** True on phones and tablets, which get the touch layout. TVs do not. */
-        @JavascriptInterface public boolean touch() {
-            PackageManager pm = getPackageManager();
-            return pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) && !pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK);
-        }
+        @JavascriptInterface public boolean touch() { return isPhone(); }
         @JavascriptInterface public void exit() { runOnUiThread(MainActivity.this::finish); }
+    }
+
+    private boolean isPhone() {
+        PackageManager pm = getPackageManager();
+        return pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) && !pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK);
     }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // Phones turn either way and respect the rotation lock. A TV is always landscape.
+        setRequestedOrientation(isPhone() ? ActivityInfo.SCREEN_ORIENTATION_FULL_USER : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         saves = getSharedPreferences("saves", MODE_PRIVATE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         web = new WebView(this);

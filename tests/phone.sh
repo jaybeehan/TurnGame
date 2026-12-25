@@ -32,6 +32,10 @@ tap 'New campaign'; shot start; tap 'Grande Prairie'; tap 'Grande Prairie'; tap 
 tap 'March or attack'; tap 'Attack High Level'; shot army; tap 'Attack'; sleep 3; shot taken
 tap 'Menu'; shot menu; tap 'End turn' last; has 'saved turn 2'; sleep 1; shot turn2
 adb shell input keyevent KEYCODE_BACK; sleep 1; shot back_gesture
+adb shell input keyevent KEYCODE_BACK; sleep 1
+turn() { adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation "$1"; sleep 4; }
+turn 1; shot sideways; R=$(log | grep -c 'DEADICE ready'); [ "$R" = 1 ] || { echo "NOT KEPT: turning the phone restarted the game"; exit 1; }
+tap 'Menu'; shot sideways_menu; adb shell input keyevent KEYCODE_BACK; sleep 1; turn 0; shot upright_again
 adb shell am force-stop $P; adb logcat -c; adb shell am start -W -n $P/.MainActivity; has 'DEADICE ready'; sleep 4; tap 'Continue'; has 'loaded turn 2'; shot continued
 if log | grep -iE 'Uncaught|TypeError|SyntaxError|ReferenceError'; then exit 1; fi
 echo "PHONE test passed"

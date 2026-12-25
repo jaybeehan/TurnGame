@@ -148,3 +148,21 @@ b{font-weight:700}
 .touch .say{font-size:26px;padding:10px 16px;margin:10px 0 4px}.touch .say svg{width:42px;height:42px}.touch .say b{font-size:25px}
 .touch #coach{left:14px;bottom:8px;width:844px;font-size:27px;padding:12px 20px}.touch #coach.high{top:8px;bottom:auto}
 .touch #watch{padding:0 20px;font-size:30px}.touch #watch u{display:inline-block;padding:0 24px;margin-left:10px;background:var(--bg);color:var(--bone);height:52px;line-height:52px}
+
+/* ---------- phone held upright: map above, orders below. --mh is the map's height, set in fit() ---------- */
+.tall #map{left:14px;top:10px;width:calc(100% - 28px);height:var(--mh)}
+.tall #legend{left:20px;bottom:auto;top:calc(var(--mh) - 226px);width:250px}.tall #legend div{font-size:23px;line-height:33px}.tall #legend svg{width:24px;height:24px;margin-right:8px}
+.tall #banner{left:14px;right:14px;max-width:none;bottom:auto;top:calc(var(--mh) - 44px)}
+.tall #panel{left:14px;right:14px;top:calc(var(--mh) + 22px);bottom:14px}
+.tall .row{min-height:84px}
+.tall .btn{height:84px;line-height:84px}
+.tall #coach{left:14px;width:calc(100% - 28px);bottom:auto;top:calc(var(--mh) - 88px)}.tall #coach.high{top:10px}
+.tall .box{width:calc(100% - 40px);max-height:calc(100% - 40px);padding:28px 30px}
+.tall .box .cols{grid-template-columns:1fr!important}.tall .cols .row{min-height:0}
+.tall .crew{grid-template-columns:1fr}
+.tall .side{width:50%;height:32%;padding:18px 22px}.tall .side h2{font-size:42px}.tall .troops{left:20px;right:20px;height:190px}
+.tall .mid{left:0;width:100%;top:32%;height:33.5%;padding:18px 40px}
+.tall .cards{top:66%;bottom:14px;grid-template-columns:repeat(6,1fr);grid-auto-rows:1fr;grid-gap:12px}
+.tall .cards .row{grid-column:span 2;padding:12px 16px}.tall .cards .row:nth-child(n+4){grid-column:span 3}.tall .cards .row:only-child{grid-column:span 6;height:120px;display:flex;align-items:center;justify-content:center}
+.tall .tip{left:30px;right:30px;bottom:calc(34% + 14px)}
+.tall #watch{height:132px;flex-direction:column;padding:8px 14px;line-height:52px}.tall #watch span{display:flex}.tall #watch u{flex:1;text-align:center}.tall #watch u:first-child{margin-left:0}

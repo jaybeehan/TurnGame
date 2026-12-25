@@ -77,7 +77,15 @@ function badge(f, x, y, r) { // each faction has its own shape as well as its ow
 }
 
 /* ---------- map ---------- */
-var Z = E.MAP, polys = Z.cells.map(function (c) { return c.map(function (v) { return v.x.toFixed(1) + ',' + v.y.toFixed(1); }).join(' '); });
+var Z = E.MAP, KY = 0, polys, PT; // KY stretches the map downward to fill a phone held upright
+function stretch(k) {
+  if (k === KY) return; KY = k;
+  polys = Z.cells.map(function (c) { return c.map(function (v) { return v.x.toFixed(1) + ',' + (v.y * k).toFixed(1); }).join(' '); });
+  PT = Z.pts.map(function (p) { return [p[0], p[1] * k]; });
+  $('map').setAttribute('viewBox', '-20 -20 1120 ' + (1000 * k + 40).toFixed(1));
+}
+stretch(1);
+window._pt = function (i) { return PT[i].concat(KY); };
 var layers = ['', '', ''];
 function layer(n, html) { if (layers[n] !== html) { layers[n] = html; $('map' + n).innerHTML = html; } } // redraw only what changed: TV chips are slow
 function drawMap() {
@@ -90,16 +98,17 @@ function drawMap() {
   if (hot) o += '<polygon points="' + polys[hot.i] + '" fill="' + hot.c + '"/>';
   var sel = P && P.sel !== undefined ? P.sel : cur;
   if (S || (P && P.sel !== undefined)) o += '<polygon points="' + polys[sel] + '" fill="#fff" fill-opacity=".16" stroke="#fff" stroke-width="9" stroke-linejoin="round"/>';
-  Z.pts.forEach(function (p, i) {
+  var big = !TOUCH ? 1 : KY > 1 ? 1.22 : 1.12; // bigger names on phones
+  PT.forEach(function (p, i) {
     var f = S ? S.t[i].o : -1, x = p[0], y = p[1] - 8, city = E.TOWNS[i][4], r = city ? 31 : 26;
     if (S) {
       if (f >= 0 && S.f[f].home === i) top += '<path transform="translate(' + (x + r - 9) + ',' + (y - r - 15) + ')" fill="#fff" stroke="' + BG + '" stroke-width="2" d="M15 0l4.500 10 10.500 1-8 7 2.500 11L15 23 5.500 29 8 18 0 11l10.500-1z"/>';
       top += badge(f, x, y, r) + '<text x="' + x + '" y="' + (y + 11) + '" font-size="32" style="font-weight:800" fill="' + (f < 0 ? '#dfe8e3' : BG) + '">' + E.power(S.t[i].a) + '</text>';
     } else top += '<circle cx="' + x + '" cy="' + y + '" r="' + (city ? 11 : 7) + '" fill="#f5eedd"/>';
-    top += '<text x="' + Math.min(x, 1088 - names[i].length * 6.4) + '" y="' + (y + r + 27) + '" font-size="' + (city ? 32 : 28) + '" fill="#fff" stroke="' + BG + '" stroke-width="6" stroke-linejoin="round" style="paint-order:stroke">' + names[i] + '</text>';
+    top += '<text x="' + Math.min(x, 1092 - names[i].length * 6.4 * big) + '" y="' + (y + r + 27 * big) + '" font-size="' + (city ? 32 : 28) * big + '" fill="#fff" stroke="' + BG + '" stroke-width="6" stroke-linejoin="round" style="paint-order:stroke">' + names[i] + '</text>';
   });
   if (P && P.arrow) {
-    var a = Z.pts[P.arrow[0]], b = Z.pts[P.arrow[1]], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
+    var a = PT[P.arrow[0]], b = PT[P.arrow[1]], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
     var x1 = a[0] + ux * 34, y1 = a[1] - 8 + uy * 34, x2 = b[0] - ux * 40, y2 = b[1] - 8 - uy * 40, hx = x2 - ux * 26, hy = y2 - uy * 26;
     top += '<path d="M' + x1 + ' ' + y1 + 'L' + hx + ' ' + hy + '" stroke="' + BG + '" stroke-width="22"/><path d="M' + x1 + ' ' + y1 + 'L' + hx + ' ' + hy + '" stroke="#fff" stroke-width="12"/><polygon fill="#fff" stroke="' + BG + '" stroke-width="4" points="' + [x2, y2, hx - uy * 24, hy + ux * 24, hx + uy * 24, hy - ux * 24].join(' ') + '"/>';
   }
@@ -553,9 +562,15 @@ async function pickDiff(st) {
 
 /* ---------- start ---------- */
 // Measure the real visible area. On Android, innerWidth can grow to fit oversized content, which once left the TV showing a quarter of the game.
+var wasTall = false;
 function fit() { var a = $('screen'), w = a.clientWidth, h = a.clientHeight; if (!w || !h) return; var W = 1920, H = 1080, s = $('stage').style;
-  if (TOUCH) { H = 800; W = H * w / h; if (W < 1422) { H = 1422 * h / w; W = 1422; } W = Math.min(W, 1900); } // phones: a smaller canvas, so everything on it is bigger
-  var k = Math.min(w / W, h / H) * opt.size / 100; s.width = W + 'px'; s.height = H + 'px'; s.transform = 'scale(' + k + ')'; s.left = (w - W * k) / 2 + 'px'; s.top = (h - H * k) / 2 + 'px'; }
+  var tall = TOUCH && h > w, turned = tall !== wasTall; wasTall = tall;
+  if (tall) { // upright: map on top, orders underneath
+    W = 800; H = W * h / w; if (H < 1500) { H = 1500; W = H * w / h; } H = Math.min(H, 1900);
+    var mw = W - 28, mh = Math.max(mw * 0.9, Math.min(H - 850, mw * 1.2)); stretch((mh / mw * 1120 - 40) / 1000); s.setProperty('--mh', mh + 'px');
+  } else { stretch(1); if (TOUCH) { H = 800; W = H * w / h; if (W < 1422) { H = 1422 * h / w; W = 1422; } W = Math.min(W, 1900); } } // phones: a smaller canvas, so everything on it is bigger
+  if (TOUCH) document.body.className = tall ? 'touch tall' : 'touch';
+  var k = Math.min(w / W, h / H) * opt.size / 100; s.width = W + 'px'; s.height = H + 'px'; s.transform = 'scale(' + k + ')'; s.left = (w - W * k) / 2 + 'px'; s.top = (h - H * k) / 2 + 'px'; if (turned && P) draw(); }
 window.addEventListener('resize', fit); fit(); setTimeout(fit, 300); setTimeout(fit, 1500);
 window._press = press;
 window._newGame = function (st, k) { M = []; busy = false; S = E.newGame(st, k, (Date.now() ^ (Math.random() * 1e9)) | 0); cur = S.f[0].home; mapView(); };

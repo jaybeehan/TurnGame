@@ -5,7 +5,7 @@ out = sys.argv[1]; os.makedirs(out, exist_ok=True); url = pathlib.Path(__file__)
 OVER = "()=>{const W=innerWidth,H=innerHeight,b=[];document.querySelectorAll('.box,.cards .row,#panel,.side,.mid,.town,#hint,.btn,.tip,#coach').forEach(e=>{const r=e.getBoundingClientRect();if(!r.width)return;const c=e.className||e.id;if(r.top<-1||r.bottom>H+1||r.left<-1||r.right>W+1)b.push('off screen '+c+': '+e.textContent.slice(0,50));if(c!='side L'&&c!='side R'&&c!='box'&&(e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2))b.push('overflow '+c+': '+e.textContent.slice(0,50))});document.querySelectorAll('.row,.btn,[data-k]').forEach(e=>{const r=e.getBoundingClientRect();if(r.height&&r.height<28&&!(e.closest('#panel')&&document.getElementById('modal').style.display=='block'))b.push('small target '+e.textContent)});return b}"
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--no-sandbox'])
-    for name, w, h, d in [('oppo', 898, 412, 3), ('small', 740, 360, 3), ('tablet', 1280, 800, 2), ('wide', 640, 360, 3)]:
+    for name, w, h, d in [('oppo', 898, 412, 3), ('small', 740, 360, 3), ('tablet', 1280, 800, 2), ('wide', 640, 360, 3), ('up_oppo', 412, 898, 3), ('up_small', 360, 640, 3), ('up_tablet', 800, 1280, 2)]:
         pg = b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=d, is_mobile=True, has_touch=True).new_page(); pg.on('pageerror', lambda e: bad.append(name + ' ' + str(e))); pg.goto(url); pg.wait_for_timeout(300); rng = random.Random(3); shots = set()
         def look(n):
             for x in pg.evaluate(OVER): bad.append(f'{name} {n}: {x}')
@@ -15,8 +15,8 @@ with sync_playwright() as p:
             if not e.count(): bad.append(f'{name}: cannot find "{text}"'); return
             e.scroll_into_view_if_needed(); e.tap(); pg.wait_for_timeout(60)
         def town(n):
-            q = pg.evaluate("n=>{const i=Engine.TOWNS.findIndex(t=>t[0]==n),p=Engine.MAP.pts[i],m=document.getElementById('map').getBoundingClientRect(),k=m.width/1120;return [m.left+(p[0]+20)*k,m.top+(p[1]+4)*k]}", n); pg.touchscreen.tap(*q); pg.wait_for_timeout(60)
-        if not pg.evaluate("document.body.className=='touch'"): bad.append(name + ' not in touch mode')
+            q = pg.evaluate("n=>{const i=Engine.TOWNS.findIndex(t=>t[0]==n),p=_pt(i),m=document.getElementById('map').getBoundingClientRect(),k=Math.min(m.width/1120,m.height/(1000*p[2]+40));return [m.left+(m.width-1120*k)/2+(p[0]+20)*k,m.top+(p[1]+4)*k]}", n); pg.touchscreen.tap(*q); pg.wait_for_timeout(60)
+        if not pg.evaluate("/touch/.test(document.body.className)"): bad.append(name + ' not in touch mode')
         look('title'); tap('New campaign'); town('Grande Prairie'); look('start')
         if pg.evaluate("_dbg().P.sel") != 4: bad.append(name + ' tapping the map does not pick a start')
         town('Grande Prairie'); look('difficulty'); tap('Normal'); tap('Standard'); look('firsttime'); tap('Show me around'); look('map')
@@ -27,7 +27,7 @@ with sync_playwright() as p:
         look('after_attack'); town('Grande Prairie'); tap('Recruit'); look('recruit'); tap('Scrapper'); tap('Back'); tap('Build'); look('build'); tap('Greenhouse'); tap('Back'); look('done')
         t = pg.locator('#coach').text_content()
         if 'End turn' not in t: bad.append(f'{name} guide did not finish: {t}')
-        tap('Menu'); look('menu'); tap('Rivals and truces'); look('rivals'); pg.touchscreen.tap(8, h / 2); pg.wait_for_timeout(80)
+        tap('Menu'); look('menu'); tap('Rivals and truces'); look('rivals'); pg.touchscreen.tap(4, h - 5); pg.wait_for_timeout(80)
         if pg.evaluate("_dbg().M.length"): bad.append(name + ' tapping outside does not close a window')
         tap('End turn'); pg.wait_for_timeout(100)
         # now play on by random taps on whatever is tappable
@@ -46,6 +46,9 @@ with sync_playwright() as p:
                 if bx and 'Save and quit' not in (e.text_content() or ''):
                     e.scroll_into_view_if_needed(); e.tap(); pg.wait_for_timeout(15)
         print(name, 'reached turn', s[0], 'screens', len(shots))
-        if name == 'oppo': pg.goto(url + '?touch&watch'); pg.wait_for_timeout(2500); look('watch'); tap2 = pg.locator('[data-w=back]'); tap2.tap(); pg.wait_for_timeout(500); print('watch stops:', pg.evaluate("!window._watching"))
+        # turn the phone in the middle of whatever is on screen, and back
+        for turn in range(2):
+            pg.set_viewport_size({'width': h, 'height': w} if turn == 0 else {'width': w, 'height': h}); pg.wait_for_timeout(250); look(f'turned{turn}')
+        if name in ('oppo', 'up_oppo'): pg.goto(url + '?touch&watch'); pg.wait_for_timeout(2500); look('watch'); tap2 = pg.locator('[data-w=back]'); tap2.tap(); pg.wait_for_timeout(500); print('watch stops:', pg.evaluate("!window._watching"))
     b.close()
 print('PROBLEMS' if bad else 'the phone version works'); [print('  ', x) for x in list(dict.fromkeys(bad))[:40]]; sys.exit(1 if bad else 0)

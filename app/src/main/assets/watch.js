@@ -4,7 +4,7 @@
 'use strict';
 var E = window.Engine, Z = E.MAP, SP = [900, 450, 200, 60], NAMES = ['Slow', 'Normal', 'Fast', 'Very fast'], sp = 1, timer = 0, plan = null, note = '', gen = 0, tried = {}, turn = 0, truceAt = -9;
 var el = document.getElementById('watch'), nm = function (i) { return E.TOWNS[i][0]; };
-function bar() { el.style.display = window._watching ? 'flex' : 'none'; el.innerHTML = document.body.className === 'touch' ? '<div>' + note + '</div><span><u data-w="left">Slower</u><u data-w="right">Faster</u><u data-w="back">Stop</u></span>' : '<div>' + note + '</div><span>Left and right: speed (' + NAMES[sp] + ')&nbsp;&nbsp; Back: stop</span>'; }
+function bar() { el.style.display = window._watching ? 'flex' : 'none'; el.innerHTML = /touch/.test(document.body.className) ? '<div>' + note + '</div><span><u data-w="left">Slower</u><u data-w="right">Faster</u><u data-w="back">Stop</u></span>' : '<div>' + note + '</div><span>Left and right: speed (' + NAMES[sp] + ')&nbsp;&nbsp; Back: stop</span>'; }
 function say(t) { if (t !== note) { note = t; bar(); } }
 
 /* What a sensible player does next */

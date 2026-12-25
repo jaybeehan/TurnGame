@@ -19,7 +19,7 @@ New versions install over the old one and keep your saves.
 
 ## On a phone or tablet
 
-The same APK works. Open the download address in the phone's browser and install it. Phones get their own layout with bigger text and touch controls: tap a town, then tap what to do. Saves stay on each device.
+The same APK works. Open the download address in the phone's browser and install it. Phones get their own layouts, upright and sideways, with bigger text and touch controls: tap a town, then tap what to do. Saves stay on each device.
 
 ## Controls
 
