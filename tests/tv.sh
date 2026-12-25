@@ -27,7 +27,7 @@ key KEYCODE_HOME; sleep 4; launch; sleep 3; shot back_from_home      # leave and
 [ "$(log | grep -c 'DEADICE ready')" = "$R" ] || echo "NOTE: Android restarted the app while it was in the background"
 adb shell am force-stop $P; adb logcat -c; launch; has 'DEADICE ready'; sleep 3; shot continue
 key $OK; has 'loaded turn 2'
-key $BACK $DOWN $DOWN $DOWN $DOWN $DOWN $OK; sleep 1; shot settings; key $BACK
+key $BACK $DOWN $DOWN $DOWN $DOWN $DOWN $DOWN $OK; sleep 1; shot settings; key $BACK
 adb shell am force-stop $P; adb logcat -c; launch; has 'DEADICE ready'; sleep 3
 key $DOWN $DOWN $DOWN; shot title_watch; key $OK; key $RIGHT $RIGHT         # watch mode plays a real game on the TV
 for i in $(seq 14); do sleep 5; shot watch; done
