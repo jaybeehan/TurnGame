@@ -21,7 +21,7 @@ PLAN = """([thr,bld])=>{const S=_dbg().S,E=Engine,Z=E.MAP;let best=null;
  if(r[1]+3*inc[1]>5)for(const i of front)for(const u of [2,1,0])if(!E.canRecruit(S,0,i,u)&&(u!==2||inc[2]>1))return {k:'recruit',i,u};
  for(const i of mine){if(front.includes(i)||!E.count(E.ready(S,i)))continue;const seen={[i]:1},q=[[i,-1]];while(q.length){const [c,f]=q.shift();if(f>=0&&front.includes(c))return {k:'march',i,j:f};for(const n of Z.nb[c])if(!seen[n]&&S.t[n].o===0){seen[n]=1;q.push([n,f<0?n:f])}}}
  return {k:'end'}}"""
-OVER = "()=>{const b=[];document.querySelectorAll('.box,.cards .row,#panel,.side:not(.shake),.mid').forEach(e=>{const r=e.getBoundingClientRect();if(r.top<-1||r.bottom>541||r.left<-1||r.right>961||e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2)b.push((e.className||e.id)+': '+e.textContent.slice(0,70))});return b}"
+OVER = "()=>{const b=[];document.querySelectorAll('.box,.cards .row,#panel,.side,.mid').forEach(e=>{const r=e.getBoundingClientRect();if(r.top<-1||r.bottom>541||r.left<-1||r.right>961||e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2)b.push((e.className||e.id)+': '+e.textContent.slice(0,70))});return b}"
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--no-sandbox'])
     bad = 0

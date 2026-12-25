@@ -12,14 +12,14 @@ with sync_playwright() as p:
     shots = set()
     def shot(n):
         if n not in shots: shots.add(n); pg.screenshot(path=f'{out}/{n}.png')
-    over = "()=>{const bad=[];document.querySelectorAll('.box,.cards .row,#panel,.side,.mid').forEach(e=>{const r=e.getBoundingClientRect();if(!e.classList.contains('shake')&&(r.top<-1||r.bottom>541||r.left<-1||r.right>961))bad.push(e.className||e.id);if(e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2)bad.push('overflow '+(e.className||e.id)+' '+e.textContent.slice(0,60))});return bad}"
+    over = "()=>{const bad=[];document.querySelectorAll('.box,.cards .row,#panel,.side,.mid,#coach,.tip').forEach(e=>{const r=e.getBoundingClientRect();if(e.className!='side'&&r.width&&(r.top<-1||r.bottom>541||r.left<-1||r.right>961))bad.push(e.className||e.id);if(e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2)bad.push('overflow '+(e.className||e.id)+' '+e.textContent.slice(0,60))});return bad}"
     fails = set()
     def check():
         for x in pg.evaluate(over): fails.add(x)
     # every town must be reachable with the arrows
     print('unreachable towns:', pg.evaluate("()=>{const s=new Set([15]),q=[15];while(q.length){const i=q.pop();['up','down','left','right'].forEach(k=>{const n=_neighbour(i,k);if(n>=0&&!s.has(n)){s.add(n);q.push(n)}})}return Engine.TOWNS.filter((t,i)=>!s.has(i)).map(t=>t[0])}"))
     shot('01_title'); key('Enter'); check(); shot('02_start'); key('Enter'); check(); shot('03_difficulty'); key('Enter'); check(); shot('03_length'); key('Enter')
-    for i in range(4): check(); shot(f'04_help{i}'); key('Enter')
+    check(); shot('04_first_time'); key('Enter')
     check(); shot('05_map')
     st = lambda: pg.evaluate("()=>{const d=_dbg(),m=d.M[d.M.length-1];return {turn:d.S?d.S.turn:-1,title:m?(m.title||'BATTLE'):null,n:m?m.items.length:0,busy:d.busy,over:!!(d.S&&d.S.over),map:!!(d.P&&d.P.map),towns:d.S?Engine.owned(d.S,0).length:0,items:d.P.items.map(i=>i.l+(i.dis?'*':''))}}")
     steps = 0

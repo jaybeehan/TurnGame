@@ -43,6 +43,7 @@ A gamepad works too (D-pad, A, B, Start).
 The game is plain JavaScript in `app/src/main/assets`:
 
 - `engine.js` has the rules. Towns, units, costs, events, rivals and difficulty are tables near the top.
+- `voices.js` has everything the rivals say. Easy to add your own lines.
 - `ui.js` and `style.css` are the screen.
 
 Open `app/src/main/assets/index.html` in Chrome to play on a computer: arrow keys, Enter and Esc.

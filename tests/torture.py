@@ -2,7 +2,7 @@
 import sys, os, random, pathlib, json
 from playwright.sync_api import sync_playwright
 out = sys.argv[1]; os.makedirs(out, exist_ok=True); root = pathlib.Path(__file__).resolve().parent.parent; url = root.joinpath('app/src/main/assets/index.html').as_uri(); R = random.Random(int(os.environ.get('SEED', 5))); probs = []
-OVER = "()=>{const b=[];document.querySelectorAll('.box,.cards .row,#panel,.side:not(.shake),.mid,.town,#legend').forEach(e=>{const r=e.getBoundingClientRect();if(!r.width)return;if(r.top<-1||r.bottom>541||r.left<-1||r.right>961||e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2)b.push((e.className||e.id)+': '+e.textContent.slice(0,60))});return b}"
+OVER = "()=>{const b=[];document.querySelectorAll('.box,.cards .row,#panel,.side,.mid,.town,#legend').forEach(e=>{const r=e.getBoundingClientRect();if(!r.width)return;if(r.top<-1||r.bottom>541||r.left<-1||r.right>961||e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2)b.push((e.className||e.id)+': '+e.textContent.slice(0,60))});return b}"
 KEYS = ['Enter'] * 6 + ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] * 2 + ['Escape', ' ']
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROME', '/usr/bin/google-chrome'), args=['--no-sandbox'])

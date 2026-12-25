@@ -467,6 +467,24 @@ function land(S) { // the Convoy hits the eastern border towns; a strong garriso
   log(S, 'The Convoy crossed the border', S.f[5].home, 5); checkOver(S);
   return res;
 }
+function menace(S) { // the rival best placed to take one of your towns right now, so a threat means something
+  var b = null; if (S.turn < DIFF[S.diff].grace) return null;
+  for (var f = 1; f < S.f.length; f++) if (S.f[f].alive && !truce(S, 0, f)) owned(S, f).forEach(function (i) {
+    MAP.nb[i].forEach(function (j) { if (S.t[j].o !== 0 || power(S.t[i].a) < 6) return; var q = odds(S, i, j, S.t[i].a); if (q >= 1.3 && (!b || q > b.q)) b = { f: f, i: j, q: q }; });
+  });
+  return b;
+}
+function sue(S) { // a beaten-down neighbour offers scrap for a truce
+  if (S.pact || S.endless || S.turn < 8 || owned(S, 0).length >= PACT || S.turn - (S.sued || 0) < 5) return null;
+  for (var f = 1; f < S.f.length; f++) {
+    var n = Math.min(14, S.f[f].res[0]);
+    if (f === 5 || !S.f[f].alive || truce(S, 0, f) || n < 5 || owned(S, f).length > 3 || factionPower(S, f) > factionPower(S, 0) * 0.5) continue;
+    if (!owned(S, f).some(function (i) { return MAP.nb[i].some(function (j) { return S.t[j].o === 0; }); })) continue;
+    S.sued = S.turn; return { f: f, n: n };
+  }
+  return null;
+}
+function answerPlea(S, yes) { var p = S.plea; S.plea = null; if (yes && S.f[p.f].alive) { S.f[p.f].res[0] -= p.n; S.f[0].res[0] += p.n; S.truce['0-' + p.f] = S.turn + 5; } return p; }
 function frontier(S, f, i) { return MAP.nb[i].some(function (j) { return S.t[j].o !== f; }); }
 function threat(S, f, i) { return MAP.nb[i].reduce(function (s, j) { var o = S.t[j].o; return o >= 0 && o !== f && !truce(S, f, o) ? Math.max(s, power(S.t[j].a)) : s; }, 0); }
 
@@ -553,7 +571,8 @@ function* endTurn(S) {
   S.t.forEach(function (t) { if (t.o < 0 && S.turn % 4 === 0 && power(t.a) < 12) t.a[0]++; });
   var before = season(S); S.turn++;
   var notes = collect(S, 0);
-  yield { type: 'dawn', notes: notes, season: season(S) !== before };
+  if (!S.plea && rnd(S) < 0.3) S.plea = sue(S);
+  yield { type: 'dawn', notes: notes, season: season(S) !== before, threat: rnd(S) < 0.4 ? menace(S) : null };
   if (S.turn > 2 && rnd(S) < 0.45) {
     var pool = EVENTS.map(function (e, k) { return k; }).filter(function (k) { return S.seen.indexOf(k) < 0 && (!EVENTS[k].when || EVENTS[k].when(S)); });
     if (!pool.length) { S.seen = []; } else { S.event = pool[ri(S, pool.length)]; S.seen.push(S.event); }
@@ -618,7 +637,7 @@ function eventBlock(S, c) { return c.need && !canPay(S, 0, c.need) ? 'Not enough
 function answerEvent(S, k) { var c = EVENTS[S.event].c[k]; if (eventBlock(S, c)) return null; var r = c.go(S); S.event = null; return r; }
 
 RIVALS.push(CONVOY); // after the maps above, so newGame starts with the first four only
-root.Engine = { forecast: forecast, yieldNext: yieldNext, LONG: LONG, rally: rally, BREAK: BREAK, trade: trade, TRADES: TRADES, PACT: PACT, idle: idle, marchIdle: marchIdle, canPay: canPay, TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
+root.Engine = { menace: menace, answerPlea: answerPlea, forecast: forecast, yieldNext: yieldNext, LONG: LONG, rally: rally, BREAK: BREAK, trade: trade, TRADES: TRADES, PACT: PACT, idle: idle, marchIdle: marchIdle, canPay: canPay, TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
   STARTS: STARTS, PERKS: PERKS, RENOWN: RENOWN, GOAL: GOAL, EVENTS: EVENTS, power: power, count: count, season: season, year: year, owned: owned,
   slots: slots, unitCost: unitCost, truce: truce, attackCost: attackCost, defBonus: defBonus, townYield: townYield, income: income, fname: fname,
   newGame: newGame, recruitCap: recruitCap, canRecruit: canRecruit, recruit: recruit, canBuild: canBuild, build: build, ready: ready, move: move,

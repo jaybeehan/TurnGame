@@ -15,8 +15,8 @@ adb install -r DeadIce.apk
 adb logcat -c; launch; has 'DEADICE ready' 40; has 'font true'; sleep 3
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName || true
 shot title
-key $OK; shot start; key $DOWN $OK; shot difficulty; key $OK; shot length; key $OK; sleep 1; shot help
-key $OK $OK $OK $OK; shot map                       # Grande Prairie, Normal, Standard
+key $OK; shot start; key $DOWN $OK; shot difficulty; key $OK; shot length; key $OK; sleep 1; shot firsttime_help
+key $OK; shot map                       # Grande Prairie, Normal, Standard, with the first-turn guide
 key $OK; shot town; key $OK; shot targets; key $OK; shot army; key $BACK $BACK
 key $DOWN $OK; shot recruit; key $OK $BACK $DOWN $DOWN $OK; shot build; key $BACK $BACK
 key $BACK; shot menu; key $DOWN $DOWN $OK; sleep 1; shot trade; key $BACK
