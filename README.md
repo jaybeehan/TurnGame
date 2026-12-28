@@ -21,13 +21,17 @@ To update later, open **Settings > Check for updates** in the game. New versions
 
 The same APK works. Open the download address in the phone's browser and install it. Phones get their own layouts, upright and sideways, with bigger text and touch controls: tap a town, then tap what to do. Saves stay on each device.
 
+## Two sets of rules
+
+**Simple** is what quick games use, and the first choice for a campaign. Attack up to twice (three times in winter), place your reinforcements, done. No supplies, buildings, trading or marching: troops in quiet towns head to the front by themselves. Green rings are towns you can take, red rings are your towns in danger.
+
+**Full** adds scrap, food, fuel, buildings, trading, marching and the long campaign. Pick it under New campaign. There is a short **practice game** for it in the same menu. It never touches your saves.
+
+Battles are the same in both.
+
 ## Quick game
 
-Twelve towns in central Alberta, two random rivals and six turns. Hold 7 towns to win outright, or have the most at the end. Takes 5 to 10 minutes. It has its own save, so it never replaces a campaign.
-
-## Learning it
-
-**Practice game** on the title screen is a short real match, about five minutes, that teaches each part of the game by having you do it. It never touches your saves.
+Twelve towns, two rivals, six turns, simple rules. Hold 8 towns to win outright, or have the most when time runs out.
 
 ## Controls
 
@@ -40,7 +44,7 @@ Twelve towns in central Alberta, two random rivals and six turns. Hold 7 towns t
 
 A gamepad works too (D-pad, A, B, Start).
 
-## How it plays
+## How the full rules play
 
 - Hold 20 of 28 towns, or wipe out all four rivals.
 - Scrap pays for troops and buildings, food feeds people, fuel pays for attacks.

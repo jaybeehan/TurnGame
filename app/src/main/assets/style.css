@@ -44,7 +44,7 @@ b{font-weight:700}
 .on{background:var(--bone)!important;color:var(--bg)!important}
 .on .d,.on .l,.on .v{color:var(--bg)!important}
 .on.dis{background:#b9beb2!important}
-#panel.idle #list{opacity:.62}
+#panel.idle #list{opacity:.85}
 #hint{margin-top:auto;font:600 28px/1.2 C;color:var(--dim);padding-top:10px}
 #hint b,.hk{color:var(--bone);font-weight:800}
 .logo{font:800 150px/.82 C;color:var(--bone);margin:14px 0 18px}
@@ -173,3 +173,11 @@ b{font-weight:700}
 .touch:not(.tall) #panel.root #list{display:grid;grid-template-columns:1fr 1fr;grid-gap:10px;align-content:start}.touch:not(.tall) .root .row{margin:0;min-height:92px}
 #legend.low{bottom:46px;width:330px}.touch #legend.low{bottom:22px}.tall #legend.low{bottom:auto;top:calc(var(--mh) - 104px)}
 .tall .root .row{min-height:70px;padding:5px 18px;margin-bottom:7px}
+
+.todo{display:grid;grid-template-columns:1fr 1fr;grid-gap:10px;margin-bottom:18px}
+.todo div{background:var(--pan);padding:10px 16px;font:600 28px/1.1 C;display:grid;grid-template-columns:auto 1fr;align-items:center;grid-column-gap:14px}
+.todo span{font:800 60px/1 C;color:#7dff8a}.todo svg{width:40px;height:40px;display:block;color:#7dff8a}
+.todo .done{color:var(--dim)}
+.touch .todo{margin-bottom:10px}.touch .todo div{padding:6px 12px;font-size:26px}.touch .todo span{font-size:46px}
+.touch #panel:not(.idle) .todo{margin-top:10px}
+#coach .up{color:#0b6b2c}#coach .dn{color:#b3261e}

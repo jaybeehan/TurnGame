@@ -21,11 +21,12 @@ const spots = {}, ends = { time: 0, 'won early': 0, 'lost early': 0 }, rounds = 
 function fight(S, B) { const o = B.start[0] / (B.start[1] * (1 + B.bonus) || 1); while (!B.done) E.fight(S, B, process.env.TACTIC ? Math.floor(E.rnd(S) * 3) : E.bestTactic(S, B, 1 - E.foeSide(B))); if (B.start[1] && o < 3) rounds[B.round - 1] = (rounds[B.round - 1] || 0) + 1; }
 const spread = [[0, 0], [0, 0]];
 function play(start, diff, seed) {
-  let S = process.env.QUICK ? E.newQuick(diff, seed) : E.newGame(start, diff, seed, !!process.env.LONG); if (process.env.QUICK) spots[S.f[0].home] = spots[S.f[0].home] || [0, 0]; const home = S.f[0].home; // LONG=1 tests the long campaign
+  const simple = !!process.env.SIMPLE; let S = process.env.QUICK ? E.newQuick(diff, seed, simple) : E.newGame(start, diff, seed, !!process.env.LONG, simple); if (process.env.QUICK) spots[S.f[0].home] = spots[S.f[0].home] || [0, 0]; const home = S.f[0].home; // LONG=1 tests the long campaign
   while (!S.over && S.turn < MAX) {
     let p = decide(S, true), n = 0;
     while (!p.end && !S.over && n++ < 400) {
       if (p.a === 'attack') fight(S, E.startBattle(S, p.i, p.j, p.army));
+      else if (p.a === 'reinforce') { if (!E.reinforce(S, 0, p.i, p.k)) throw new Error('bad reinforcement'); }
       else if (p.a === 'march') E.move(S, p.i, p.j, E.ready(S, p.i));
       else if (!(p.a === 'build' ? E.build(S, 0, p.i, p.w) : p.a === 'trade' ? E.trade(S, p.k) : E.recruit(S, 0, p.i, p.u))) throw new Error('planner made an illegal move ' + p.say);
       let o; while ((o = E.makeOffer(S))) E.takePerk(S, o[0]);

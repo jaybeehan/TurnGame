@@ -16,7 +16,7 @@ with sync_playwright() as p:
             e = pg.locator(where).filter(has_text=text).first
             if not e.count(): bad.append(f'{name}: no "{text}"'); return
             e.scroll_into_view_if_needed(); e.tap() if touch else e.click()
-        click('#list .row', 'Practice game'); pg.wait_for_timeout(100); seen = []; steps = 0; end = None; shot = 0
+        click('#list .row', 'New campaign'); pg.wait_for_timeout(60); click('#modal .row', 'Practice for'); pg.wait_for_timeout(100); seen = []; steps = 0; end = None; shot = 0
         while steps < 1500:
             steps += 1; pg.wait_for_timeout(15); s = pg.evaluate(ST)
             for x in pg.evaluate(OVER): bad.append(f'{name} layout {x}')

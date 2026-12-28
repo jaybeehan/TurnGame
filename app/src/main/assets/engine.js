@@ -124,11 +124,11 @@ var RIVALS = [
   { name: 'Badlanders', short: 'Badlanders', home: 22, nerve: 1.4, w: [1, 1, 1], d: 'Nobody can read them.' }
 ];
 var STARTS = [
-  { t: 15, perk: 'bread', tag: 'Tough spot', d: 'Great soil, stuck between two big rivals. +4 food every turn, and 2 extra Enforcers to start.', army: [6, 3, 0] },
-  { t: 4, perk: 'gasoline', tag: 'Good first game', d: 'A quiet corner with room to grow. You start with a Rig and extra fuel.', army: [5, 1, 1] },
-  { t: 25, perk: 'gas', tag: 'Tough spot', d: 'Natural gas to burn. +3 fuel every turn, and 2 extra Enforcers to start.', army: [6, 3, 0] },
-  { t: 20, perk: 'high', tag: 'Defensive', d: 'Hard to reach. +35% defence and +3 scrap a turn, and 2 extra Enforcers to start.', army: [6, 3, 0] },
-  { t: 7, perk: 'scouts', tag: 'Tactical', d: 'Old radar crews. You read enemy tactics better in every battle. 1 extra Enforcer to start.', army: [6, 3, 0] }
+  { t: 15, perk: 'bread', st: 'In the thick of it', sd: 'Stuck between two big rivals, but people flock to you. +1 reinforcement every turn.', tag: 'Tough spot', d: 'Great soil, stuck between two big rivals. +4 food every turn, and 2 extra Enforcers to start.', army: [6, 3, 0] },
+  { t: 4, perk: 'gasoline', st: 'Slow and steady', sd: 'A quiet corner with room to grow. You start with a Rig.', tag: 'Good first game', d: 'A quiet corner with room to grow. You start with a Rig and extra fuel.', army: [5, 1, 1] },
+  { t: 25, perk: 'gas', st: 'Good first game', sd: 'Open on two sides. +1 reinforcement every turn.', tag: 'Tough spot', d: 'Natural gas to burn. +3 fuel every turn, and 2 extra Enforcers to start.', army: [6, 3, 0] },
+  { t: 20, perk: 'high', st: 'Defensive', sd: 'Hard to reach. +35% defence everywhere you own.', tag: 'Defensive', d: 'Hard to reach. +35% defence and +3 scrap a turn, and 2 extra Enforcers to start.', army: [6, 3, 0] },
+  { t: 7, perk: 'scouts', st: 'Tactical', sd: 'Old radar crews. You read enemy tactics better in every battle.', tag: 'Tactical', d: 'Old radar crews. You read enemy tactics better in every battle. 1 extra Enforcer to start.', army: [6, 3, 0] }
 ];
 var PERKS = {
   rush: { name: 'Full Throttle', d: 'Rush does 20% more damage' },
@@ -145,6 +145,7 @@ var PERKS = {
   tongue: { name: 'Silver Tongue', d: 'Truces cost half and last 4 turns longer' },
   refine: { name: 'Backyard Refinery', d: '+3 fuel every turn' },
   home: { name: 'Home Ice', d: '+40% defence in any town with an old rink' },
+  crew: { name: 'Open Tryouts', d: '+1 reinforcement every turn' },
   scouts: { name: 'Long Lookouts', d: 'Read enemy tactics better in battle' }
 };
 var RENOWN = [6, 16, 30, 48, 70, 96, 126, 160, 200, 245];
@@ -173,8 +174,8 @@ function ri(S, n) { return Math.floor(rnd(S) * n); }
 function power(a) { return a[0] * 1 + a[1] * 3 + a[2] * 6; }
 function count(a) { return a[0] + a[1] + a[2]; }
 function season(S) { return SEASONS[S.quick ? (1 + Math.floor((S.turn - 1) / 2)) % 4 : Math.floor((S.turn - 1) / 3) % 4]; }
-function goal(S) { return S.quick ? QUICK.goal : GOAL; }
-function nearly(S) { return S.quick ? QUICK.goal - 1 : GOAL - 5; } // when a rival counts as close to winning
+function goal(S) { return S.quick ? (S.simple ? SIMPLE.goal : QUICK.goal) : GOAL; }
+function nearly(S) { return S.quick ? goal(S) - 1 : GOAL - 5; } // when a rival counts as close to winning
 function year(S) { return Math.floor((S.turn - 1) / 12) + 1; }
 function has(S, f, p) { return f === 0 && S.perks.indexOf(p) >= 0; }
 function owned(S, f) { var r = []; S.t.forEach(function (t, i) { if (t.o === f) r.push(i); }); return r; }
@@ -238,8 +239,53 @@ function yieldNext(S, i) { S.turn++; var r = townYield(S, i); S.turn--; return r
 function log(S, txt, i, who) { S.log.push({ t: S.turn, x: txt, i: i, w: who }); if (S.log.length > 60) S.log.shift(); }
 function fname(S, f) { return f < 0 ? 'Drifters' : S.f[f].name; }
 
+/* ---------- simple rules ----------
+   Attack a few times, place your reinforcements, done. No supplies, buildings or marching.
+   One reinforcement is worth 3 strength whatever it is spent on, so there is no wrong choice. */
+var SIMPLE = { goal: 8, empty: 7, home: [0, 0, 1], edge: [0, 1, 2], qinc: [0.8, 1.1, 1.4], inc: [0.7, 1, 1.3], hits: [1, 2, 2], start: 3, perks: ['rush', 'hold', 'flank', 'medic', 'siege', 'lines', 'scouts', 'crew'] };
+var SQUADS = [{ l: '3 Wingers', u: 0, n: 3, cost: 1 }, { l: '1 Enforcer', u: 1, n: 1, cost: 1 }, { l: '1 Rig', u: 2, n: 1, cost: 2 }];
+function simplify(S) {
+  S.simple = 1;
+  if (S.quick) S.t.forEach(function (t, i) { if (QTOWNS.indexOf(i) < 0) return; if (t.o < 0) t.a = [SIMPLE.empty + ri(S, 3), 0, 0]; else if (t.o) { if (i === S.f[t.o].home) t.a[1] += SIMPLE.home[S.diff]; else t.a[0] += SIMPLE.edge[S.diff]; } });
+  S.t.forEach(function (t) { t.b = []; });
+  S.f.forEach(function (f, k) { f.res = [0, 0, 0]; f.pts = k ? 0 : SIMPLE.start; f.n = 0; if (!f.absent) S.t[f.home].b = ['walls']; });
+  return S;
+}
+function hitsMax(S, f) { return (f ? SIMPLE.hits[S.diff] : 2) + (season(S).name === 'Winter' ? 1 : 0); }
+function hitsLeft(S, f) { return Math.max(0, hitsMax(S, f) - (S.f[f].n || 0)); }
+function gain(S, f) { // reinforcements that arrive next turn
+  var n = owned(S, f).length; if (!n) return 0;
+  if (f) return (2 + n / 3) * (S.quick ? SIMPLE.qinc : SIMPLE.inc)[S.diff] * (f === 5 ? 1.5 : 1);
+  return 2 + Math.floor(n / 3) + (rally(S) ? 2 : 0) + (has(S, 0, 'crew') ? 1 : 0) + (has(S, 0, 'bread') || has(S, 0, 'gas') ? 1 : 0);
+}
+function reinforce(S, f, i, k) { var q = SQUADS[k]; if (S.t[i].o !== f || S.f[f].pts < q.cost) return false; S.f[f].pts -= q.cost; S.t[i].a[q.u] += q.n; return true; }
+function dangers(S) { // your towns a rival could take right now: { town: { from, p } }
+  var r = {}; owned(S, 0).forEach(function (i) { MAP.nb[i].forEach(function (j) {
+    var o = S.t[j].o; if (o < 1 || truce(S, 0, o) || power(S.t[j].a) < 3) return; var q = odds(S, j, i, S.t[j].a);
+    if (q >= 1.1 && (!r[i] || q > r[i].q)) r[i] = { from: j, p: power(S.t[j].a), q: q };
+  }); }); return r;
+}
+function striker(S, i) { var a = ready(S, i); if (count(a) && count(a) === count(S.t[i].a)) { for (var u = 0; u < 3; u++) if (a[u]) { a[u]--; break; } } return a; } // everyone but one
+function chances(S) { // towns you could take right now: { town: { from, q } }
+  var r = {}; if (!hitsLeft(S, 0)) return r;
+  owned(S, 0).forEach(function (i) { var a = striker(S, i); if (!count(a)) return; MAP.nb[i].forEach(function (j) {
+    if (S.t[j].o === 0 || truce(S, 0, S.t[j].o)) return; var q = odds(S, i, j, a); if (q >= 1.2 && (!r[j] || q > r[j].q)) r[j] = { from: i, q: q, p: power(a) };
+  }); }); return r;
+}
+function placeAll(S) { // spend everything for the player: help towns in danger first, then back the strongest army
+  var g = 0, r = {}; while (S.f[0].pts >= 1 && g++ < 99) {
+    var d = dangers(S), at = -1, top = -1, mine = owned(S, 0), fr = mine.filter(function (i) { return frontier(S, 0, i); });
+    (fr.length ? fr : mine).forEach(function (i) { var v = d[i] ? 1000 + d[i].q * 10 + (S.f[0].home === i ? 5 : 0) : power(S.t[i].a); if (v > top) { top = v; at = i; } });
+    if (!reinforce(S, 0, at, S.t[at].a[1] * 3 <= S.t[at].a[0] ? 1 : 0)) break; r[at] = (r[at] || 0) + 3;
+  } return r;
+}
+function simplePlace(S, f, fronts) { // a rival spends its reinforcements
+  var F = S.f[f], g = 0;
+  while (F.pts >= 1 && g++ < 60) { var k = F.pts >= 2 && rnd(S) < 0.3 ? 2 : rnd(S) < 0.5 ? 1 : 0; if (!reinforce(S, f, fronts[g % 3 === 2 && fronts[1] !== undefined ? 1 : 0], k)) break; }
+}
+
 /* ---------- new campaign ---------- */
-function newGame(startIdx, diff, seed, long) {
+function newGame(startIdx, diff, seed, long, simple) {
   board(null);
   var st = STARTS[startIdx], D = DIFF[diff];
   var S = { v: 1, seed: seed | 0, turn: 1, diff: diff, start: startIdx, perks: [st.perk], renown: 0, tier: 0, offer: null, event: null,
@@ -258,11 +304,11 @@ function newGame(startIdx, diff, seed, long) {
   if (st.perk === 'gasoline') S.f[0].res[2] += 8;
   MAP.nb[st.t].forEach(function (j) { if (S.t[j].o < 0) S.t[j].a = [TOWNS[j][4] ? 6 : 4, 0, 0]; });
   if (long) S.long = 1;
-  return S;
+  return simple ? simplify(S) : S;
 }
 
 /* Quick game: 12 towns, two rivals, 8 turns. Who you face and where everyone starts changes each time. */
-function newQuick(diff, seed) {
+function newQuick(diff, seed, simple) {
   var S = newGame(1, diff, seed), D = DIFF[diff], spots = [[10, 8, 11], [15, 16, 17], [21, 20, 22]], foes = [1, 2, 3, 4], k;
   S.quick = 1; S.perks = []; board(S);
   foes.splice(ri(S, 4), 1); foes.splice(ri(S, 3), 1);
@@ -272,7 +318,7 @@ function newQuick(diff, seed) {
     var s = spots.splice(ri(S, spots.length), 1)[0], mid = s[0] === 15; f.home = s[0]; f.res = n ? [16, 16, 8] : [24 + D.bonus, 16 + D.bonus, 10];
     s.forEach(function (i, j) { S.t[i].o = n; S.t[i].a = j ? [3, mid ? MID : 0, 0] : [n ? 5 + (diff ? D.start : -2) : 5, 2, n ? 0 : 1]; if (!j) S.t[i].b = n ? ['rink', 'walls'] : ['rink']; });
   });
-  return S;
+  return simple ? simplify(S) : S;
 }
 function timeUp(S) { // most towns wins, then the stronger army
   var r = S.f.map(function (f, k) { return { k: k, n: owned(S, k).length, p: factionPower(S, k) }; }).filter(function (x) { return !S.f[x.k].absent; }).sort(function (a, b) { return b.n - a.n || b.p - a.p || a.k - b.k; });
@@ -311,6 +357,7 @@ function move(S, from, to, army) {
 }
 function canAttack(S, f, to) {
   if (truce(S, f, S.t[to].o)) return 'You have a truce';
+  if (S.simple) return hitsLeft(S, f) ? '' : 'No attacks left this turn';
   if (S.f[f].res[2] < attackCost(S, f)) return 'Not enough fuel';
   return '';
 }
@@ -321,7 +368,7 @@ function odds(S, from, to, army) { // rough strength ratio
 
 /* ---------- battle ---------- */
 function startBattle(S, from, to, army) {
-  var f = S.t[from].o; S.f[f].res[2] -= attackCost(S, f); S.f[f].n = (S.f[f].n || 0) + 1;
+  var f = S.t[from].o; if (!S.simple) S.f[f].res[2] -= attackCost(S, f); S.f[f].n = (S.f[f].n || 0) + 1;
   for (var k = 0; k < 3; k++) S.t[from].a[k] -= army[k];
   var B = { from: from, to: to, att: f, def: S.t[to].o, a: [army.slice(), S.t[to].a.slice()], hurt: [0, 0], round: 1, max: 5,
     last: [-1, -1], rattled: [0, 0], duel: false, bonus: defBonus(S, to, f), done: null, log: [], read: null };
@@ -389,7 +436,8 @@ function finish(S, B, who) {
     T.o = B.att; T.a = B.a[0].slice(); T.m = B.a[0].slice(); T.r = 99;
     if (B.att === 0) { S.stats.taken++; gainRenown(S, B.def < 0 ? 2 : 4); }
     if (B.def >= 0) {
-      if (B.to === S.f[B.def].home) {
+      if (B.to === S.f[B.def].home && S.simple) { S.f[B.att].pts += 2; B.boost = 2; }
+      else if (B.to === S.f[B.def].home) {
         var loot = S.f[B.def].res.map(function (x) { return Math.floor(Math.max(0, x) / 2); });
         for (k = 0; k < 3; k++) { S.f[B.att].res[k] += loot[k]; S.f[B.def].res[k] -= loot[k]; }
         B.loot = loot;
@@ -423,7 +471,7 @@ function bestTactic(S, B, side) { var b = 0; for (var t = 1; t < 3; t++) if (tac
 function gainRenown(S, n) { S.renown += n; }
 function makeOffer(S) { // call when it is safe to interrupt the player
   if (S.offer || S.tier >= RENOWN.length || S.renown < RENOWN[S.tier]) return S.offer;
-  var pool = Object.keys(PERKS).filter(function (p) { return S.perks.indexOf(p) < 0; }), o = [];
+  var pool = Object.keys(PERKS).filter(function (p) { return S.perks.indexOf(p) < 0 && (S.simple ? SIMPLE.perks.indexOf(p) >= 0 : p !== 'crew'); }), o = [];
   while (o.length < 3 && pool.length) o.push(pool.splice(ri(S, pool.length), 1)[0]);
   S.offer = o.length ? o : null; if (!o.length) S.tier = RENOWN.length;
   return S.offer;
@@ -433,6 +481,7 @@ function takePerk(S, p) { S.perks.push(p); S.offer = null; S.tier++; }
 /* ---------- truces ---------- */
 function truceTerms(S, r) {
   var c = 12 + 2 * owned(S, 0).length, half = has(S, 0, 'tongue');
+  if (S.simple) return { cost: 2, turns: 5 };
   return { cost: half ? Math.ceil(c / 2) : c, turns: half ? 10 : 6 };
 }
 function truceBlock(S, r) {
@@ -444,14 +493,19 @@ function truceBlock(S, r) {
   if (until >= S.turn) return 'Truce for ' + (until - S.turn + 1) + ' more turn' + (until > S.turn ? 's' : '');
   if (until && S.turn - until < 5) return 'Not ready to talk again yet';
   if (owned(S, 0).length >= 13) return 'You are too big to trust now';
+  if (S.simple) return S.f[0].pts < T.cost ? 'Costs ' + T.cost + ' reinforcements' : '';
   if (S.f[0].res[0] < T.cost) return 'Needs ' + T.cost + ' scrap';
   return '';
 }
-function buyTruce(S, r) { if (truceBlock(S, r)) return false; var T = truceTerms(S, r); S.f[0].res[0] -= T.cost; S.truce['0-' + r] = S.turn + T.turns - 1; return true; }
+function buyTruce(S, r) { if (truceBlock(S, r)) return false; var T = truceTerms(S, r); if (S.simple) S.f[0].pts -= T.cost; else S.f[0].res[0] -= T.cost; S.truce['0-' + r] = S.turn + T.turns - 1; return true; }
 function factionPower(S, f) { return owned(S, f).reduce(function (s, i) { return s + power(S.t[i].a); }, 0); }
 
 /* ---------- turn flow ---------- */
 function collect(S, f) {
+  if (S.simple) {
+    var g = gain(S, f), w = Math.floor(g); S.f[f].pts = (S.f[f].pts || 0) + w + (rnd(S) < g - w ? 1 : 0); S.f[f].n = 0;
+    owned(S, f).forEach(function (i) { S.t[i].m = [0, 0, 0]; S.t[i].r = 0; }); return [];
+  }
   var inc = income(S, f), r = S.f[f].res, notes = [], k; S.f[f].n = 0;
   for (k = 0; k < 3; k++) r[k] += inc[k];
   if (r[1] < 0) {
@@ -508,7 +562,7 @@ function menace(S) { // the rival best placed to take one of your towns right no
   return b;
 }
 function sue(S) { // a beaten-down neighbour offers scrap for a truce
-  if (S.pact || S.endless || S.quick || S.turn < 8 || owned(S, 0).length >= PACT || S.turn - (S.sued || 0) < 5) return null;
+  if (S.simple || S.pact || S.endless || S.quick || S.turn < 8 || owned(S, 0).length >= PACT || S.turn - (S.sued || 0) < 5) return null;
   for (var f = 1; f < S.f.length; f++) {
     var n = Math.min(14, S.f[f].res[0]);
     if (f === 5 || !S.f[f].alive || truce(S, 0, f) || n < 5 || owned(S, f).length > 3 || factionPower(S, f) > factionPower(S, 0) * 0.5) continue;
@@ -527,7 +581,7 @@ function* aiTurn(S, f) {
   collect(S, f);
   mine = owned(S, f); if (!mine.length) return;
   // build
-  for (var n = 0; n < 2; n++) {
+  for (var n = 0; n < 2 && !S.simple; n++) {
     var inc = income(S, f), spots = mine.filter(function (i) { return S.t[i].b.length < slots(i); });
     if (!spots.length || r[0] < 12) break;
     i = spots[ri(S, spots.length)]; var fr = threat(S, f, i) > 0, b;
@@ -539,7 +593,8 @@ function* aiTurn(S, f) {
   // recruit where it is most dangerous
   var fronts = mine.filter(function (i) { return frontier(S, f, i); }).sort(function (a, b) { return (threat(S, f, b) - power(S.t[b].a) * 0.5) - (threat(S, f, a) - power(S.t[a].a) * 0.5); });
   if (!fronts.length) fronts = mine;
-  for (var g = 0; g < 40; g++) {
+  if (S.simple) simplePlace(S, f, fronts);
+  for (var g = 0; g < 40 && !S.simple; g++) {
     var net = income(S, f), stock = r[1] + net[1] * 3; if (stock < 4) break;
     var did = false;
     for (k = 0; k < fronts.length && !did; k++) for (var u = 2; u >= 0 && !did; u--) {
@@ -549,8 +604,8 @@ function* aiTurn(S, f) {
     if (!did) break;
   }
   // attack
-  for (var tries = 0; tries < (f ? 1 + (S.diff > 1 || S.turn > 24 || S.quick && S.turn > 2 ? 1 : 0) : 2) && !S.over; tries++) {
-    if (r[2] < attackCost(S, f)) break;
+  for (var tries = 0; tries < (S.simple ? hitsMax(S, f) : f ? 1 + (S.diff > 1 || S.turn > 24 || S.quick && S.turn > 2 ? 1 : 0) : 2) && !S.over; tries++) {
+    if (!S.simple && r[2] < attackCost(S, f)) break;
     var best = null;
     owned(S, f).forEach(function (i) {
       var army = ready(S, i), here = power(S.t[i].a), stay = here - power(army), want = Math.max(threat(S, f, i) * 0.4, i === S.f[f].home ? 5 : 1);
@@ -580,11 +635,11 @@ function* aiTurn(S, f) {
 function idle(S, f) { return owned(S, f).filter(function (i) { return !frontier(S, f, i) && count(ready(S, i)); }); }
 function marchIdle(S, f) { // one step toward the nearest border town
   idle(S, f).forEach(function (i) {
-    var a = ready(S, i);
+    var a = S.simple ? striker(S, i) : ready(S, i); if (!count(a)) return;
     var seen = {}, q = [[i, -1]]; seen[i] = 1;
     while (q.length) {
       var c = q.shift();
-      if (c[1] >= 0 && frontier(S, f, c[0])) { move(S, i, c[1], a); return; }
+      if (c[1] >= 0 && frontier(S, f, c[0])) { move(S, i, S.simple ? c[0] : c[1], a); return; }
       MAP.nb[c[0]].forEach(function (j) { if (!seen[j] && S.t[j].o === f) { seen[j] = 1; q.push([j, c[1] < 0 ? j : c[1]]); } });
     }
   });
@@ -609,6 +664,7 @@ function* practiceTurn(S) {
 function* endTurn(S) {
   board(S);
   if (S.practice) { yield* practiceTurn(S); return; }
+  if (S.simple) marchIdle(S, 0); // quiet towns send their people to the front by themselves
   if (!S.pact && !S.endless && S.diff && owned(S, 0).length >= PACT && S.f.filter(function (f, k) { return k && f.alive; }).length > 1) { S.pact = true; yield { type: 'pact' }; }
   if (S.landAt && !S.landed && S.turn >= S.landAt) yield { type: 'land', r: land(S) };
   else if (S.landed && S.f[5].alive && (S.turn - S.landed) % LONG.wave === 0 && (S.turn - S.landed) / LONG.wave <= LONG.waves) {
@@ -626,8 +682,8 @@ function* endTurn(S) {
   var notes = collect(S, 0);
   if (!S.plea && rnd(S) < 0.3) S.plea = sue(S);
   yield { type: 'dawn', notes: notes, season: season(S) !== before, threat: rnd(S) < 0.4 ? menace(S) : null };
-  if (!S.quick && S.turn > 2 && rnd(S) < 0.45) {
-    var pool = EVENTS.map(function (e, k) { return k; }).filter(function (k) { return S.seen.indexOf(k) < 0 && (!EVENTS[k].when || EVENTS[k].when(S)); });
+  if (!S.quick && S.turn > 2 && rnd(S) < (S.simple ? 0.3 : 0.45)) {
+    var pool = EVENTS.map(function (e, k) { return k; }).filter(function (k) { return !!EVENTS[k].s === !!S.simple && S.seen.indexOf(k) < 0 && (!EVENTS[k].when || EVENTS[k].when(S)); });
     if (!pool.length) { S.seen = []; } else { S.event = pool[ri(S, pool.length)]; S.seen.push(S.event); }
   }
 }
@@ -686,11 +742,31 @@ var EVENTS = [
     { l: 'Hunt', d: '+10 food, −2 fuel', need: [0, 0, 2], go: function (S) { give(S, 0, 10, -2); return 'Smokehouses run for a week.'; } },
     { l: 'Wait for them to pass', d: '+1 renown', go: function (S) { gainRenown(S, 1); return 'It takes six hours. The kids talk about it for months.'; } }] }
 ];
-function eventBlock(S, c) { return c.need && !canPay(S, 0, c.need) ? 'Not enough supplies' : ''; }
+EVENTS.push( // for the simple rules
+  { s: 1, n: 'A long line of headlights', x: 'Forty people in school buses ask to stay. A few of them can fight.', c: [
+    { l: 'Take them in', d: '+3 Wingers', go: function (S) { return 'They settle in ' + troops(S, 0, 3) + ' and start asking who is in charge.'; } },
+    { l: 'Feed them and see them on their way', d: '+3 renown', go: function (S) { gainRenown(S, 3); return 'One kid waves from the back window. Word gets around.'; } }] },
+  { s: 1, n: 'The Zamboni', x: 'Under a collapsed arena roof sits a Zamboni. It starts on the first try, as they always did.', c: [
+    { l: 'Bolt armour on it', d: '−1 reinforcement, +1 Rig', np: 1, go: function (S) { S.f[0].pts--; return 'It does nine kilometres an hour and fears nothing. It is parked in ' + troops(S, 2, 1) + '.'; } },
+    { l: 'Flood the rink', d: '+3 renown', go: function (S) { gainRenown(S, 3); return 'People walk in from two towns over just to skate. They will remember who did it.'; } }] },
+  { s: 1, n: 'Deserters', x: 'Three heavies in cracked goalie pads want to switch sides.', c: [
+    { l: 'Sign them', d: '−1 reinforcement, +2 Enforcers', np: 1, go: function (S) { S.f[0].pts--; return 'Two pass the tryout in ' + troops(S, 1, 2) + '. The third makes soup.'; } },
+    { l: 'Hear what they know', d: '+2 renown', go: function (S) { gainRenown(S, 2); return 'It was good information, and you made good use of it.'; } }] },
+  { s: 1, n: 'Shinny on the slough', x: 'A rival patrol is playing shinny on a frozen slough. They are one skater short, and they have seen you.', when: isWinter, c: [
+    { l: 'Lace up and play', d: '50%: +5 renown. 50%: +1 renown', go: function (S) { if (rnd(S) < 0.5) { gainRenown(S, 5); return 'You score the winner. By spring the story has you scoring six.'; } gainRenown(S, 1); return 'You lose badly, but they share their soup.'; } },
+    { l: 'Take their truck while they play', d: '+1 Rig, −2 renown', go: function (S) { S.renown = Math.max(0, S.renown - 2); return 'It works perfectly, and it is parked in ' + troops(S, 2, 1) + '. Nobody brags about it.'; } }] },
+  { s: 1, n: 'The trophy', x: 'Someone turns up with a dented silver cup, names scratched all around it. They swear it is the real one.', c: [
+    { l: 'Trade for it', d: '−1 reinforcement, +6 renown', np: 1, go: function (S) { S.f[0].pts--; gainRenown(S, 6); return 'It is almost certainly not the real one. Nobody cares. They line up to touch it.'; } },
+    { l: 'Melt it into armour', d: '+1 Enforcer', go: function (S) { return 'It was not silver, but it stops a puck. It went to ' + troops(S, 1, 1) + '.'; } }] },
+  { s: 1, n: 'Radio voice', x: 'A steady voice on the old AM band says there are people holed up nearby who want to help. Is it real?', c: [
+    { l: 'Go and look', d: '60%: +2 reinforcements. 40%: lose 2 Wingers', go: function (S) { if (rnd(S) < 0.6) { S.f[0].pts += 2; return 'A whole hall full of them, already packed.'; } return 'An empty barn and an ambush. ' + troops(S, 0, -2) + ' takes the loss.'; } },
+    { l: 'Pass it on to everyone', d: '+2 renown', go: function (S) { gainRenown(S, 2); return 'People find each other. They remember who passed it on.'; } }] }
+);
+function eventBlock(S, c) { if (c.np) return S.f[0].pts < c.np ? 'No reinforcements to spare' : ''; return c.need && !canPay(S, 0, c.need) ? 'Not enough supplies' : ''; }
 function answerEvent(S, k) { var c = EVENTS[S.event].c[k]; if (eventBlock(S, c)) return null; var r = c.go(S); S.event = null; return r; }
 
 RIVALS.push(CONVOY); // after the maps above, so newGame starts with the first four only
-root.Engine = { board: board, goal: goal, nearly: nearly, QUICK: QUICK, QTOWNS: QTOWNS, newQuick: newQuick, newPractice: newPractice, menace: menace, answerPlea: answerPlea, forecast: forecast, yieldNext: yieldNext, LONG: LONG, rally: rally, BREAK: BREAK, trade: trade, TRADES: TRADES, PACT: PACT, idle: idle, marchIdle: marchIdle, canPay: canPay, TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
+root.Engine = { SQUADS: SQUADS, SIMPLE: SIMPLE, placeAll: placeAll, hitsLeft: hitsLeft, hitsMax: hitsMax, gain: gain, reinforce: reinforce, dangers: dangers, chances: chances, striker: striker, frontier: frontier, board: board, goal: goal, nearly: nearly, QUICK: QUICK, QTOWNS: QTOWNS, newQuick: newQuick, newPractice: newPractice, menace: menace, answerPlea: answerPlea, forecast: forecast, yieldNext: yieldNext, LONG: LONG, rally: rally, BREAK: BREAK, trade: trade, TRADES: TRADES, PACT: PACT, idle: idle, marchIdle: marchIdle, canPay: canPay, TOWNS: TOWNS, MAP: MAP, KINDS: KINDS, UNITS: UNITS, BUILD: BUILD, BKEYS: BKEYS, TACTICS: TACTICS, DIFF: DIFF, RIVALS: RIVALS,
   STARTS: STARTS, PERKS: PERKS, RENOWN: RENOWN, GOAL: GOAL, EVENTS: EVENTS, power: power, count: count, season: season, year: year, owned: owned,
   slots: slots, unitCost: unitCost, truce: truce, attackCost: attackCost, defBonus: defBonus, townYield: townYield, income: income, fname: fname,
   newGame: newGame, recruitCap: recruitCap, canRecruit: canRecruit, recruit: recruit, canBuild: canBuild, build: build, ready: ready, move: move,

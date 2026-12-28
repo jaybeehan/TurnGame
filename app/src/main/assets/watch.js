@@ -8,7 +8,20 @@ function bar() { el.style.display = window._watching ? 'flex' : 'none'; el.inner
 function say(t) { if (t !== note) { note = t; bar(); } }
 
 /* What a sensible player does next */
+function decideSimple(S) {
+  var c = E.chances(S), j, best = -1, mine = E.owned(S, 0);
+  for (j in c) { var o = S.t[j].o, v = Math.min(c[j].q, 2.5) + (E.slots(+j) > 2 ? 0.6 : 0) + (o > 0 ? 0.8 : 0) + (o > 0 && S.f[o].home === +j ? 1 : 0); c[j].v = v; if (!tried[c[j].from + '>' + j] && (best < 0 || v > c[best].v)) best = +j; }
+  if (best >= 0) return { i: c[best].from, j: best, a: 'attack', army: E.striker(S, c[best].from), key: c[best].from + '>' + best, say: 'Attacking ' + nm(best) + ' from ' + nm(c[best].from), go: ['Attack', 'Attack ' + nm(best), 'Attack'] };
+  if (S.f[0].pts >= 1) {
+    var d = E.dangers(S), at = -1, need = -1e9;
+    mine.forEach(function (i) { if (!E.frontier(S, 0, i)) return; var n = d[i] ? 100 + d[i].p - E.power(S.t[i].a) + (S.f[0].home === i ? 5 : 0) : E.power(S.t[i].a) * 0.5; if (n > need) { need = n; at = i; } });
+    if (at < 0) at = mine[0]; var k = S.f[0].pts >= 2 && S.turn % 2 ? 2 : S.t[at].a[1] < 2 ? 1 : 0;
+    return { i: at, a: 'reinforce', k: k, say: (d[at] ? nm(at) + ' is in danger. Sending help' : 'Building up in ' + nm(at)), go: ['Reinforce', E.SQUADS[k].l].concat(k < 2 && S.f[0].pts >= 2 ? [E.SQUADS[k].l] : []) };
+  }
+  return { end: true, say: 'All done. Ending the turn' };
+}
 function decide(S) {
+  if (S.simple) return decideSimple(S);
   var best = null, mine = E.owned(S, 0), inc = E.forecast(S, 0), r = S.f[0].res;
   mine.forEach(function (i) {
     var a = E.ready(S, i); if (a[0] > 0 && E.count(a) === E.count(S.t[i].a) && E.count(a) > 1) a[0]--;
@@ -50,7 +63,7 @@ function toward(a, b) { // first arrow press on the shortest path across the map
 /* One key press. Returns how long to linger, in beats. */
 function step() {
   var d = window._dbg(), S = d.S, m = d.M[d.M.length - 1], P = d.P, press = window._press;
-  if (!S) { window._newGame(Math.floor(Math.random() * E.STARTS.length), 1); plan = null; turn = 0; say('A new campaign begins in ' + nm(window._dbg().S.f[0].home)); return 4; }
+  if (!S) { window._newGame(-1, 1); plan = null; turn = 0; say('A quick game begins in ' + nm(window._dbg().S.f[0].home)); return 4; }
   if (S.turn !== turn) { turn = S.turn; tried = {}; plan = null; }
   if (m) {
     var want = m.idx, open = m.items.map(function (x, k) { return x.dis ? -1 : k; }).filter(function (k) { return k >= 0; });

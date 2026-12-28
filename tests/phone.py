@@ -19,7 +19,7 @@ with sync_playwright() as p:
         def town(n):
             q = pg.evaluate("n=>{const i=Engine.TOWNS.findIndex(t=>t[0]==n),p=_pt(i),m=document.getElementById('map').getBoundingClientRect(),k=Math.min(m.width/1120,m.height/(1000*p[2]+40));return [m.left+(m.width-1120*k)/2+(p[0]+20)*k,m.top+(p[1]+4)*k]}", n); pg.touchscreen.tap(*q); pg.wait_for_timeout(60)
         if not pg.evaluate("/touch/.test(document.body.className)"): bad.append(name + ' not in touch mode')
-        look('title'); tap('New campaign'); town('Grande Prairie'); look('start')
+        look('title'); tap('New campaign'); look('rules'); tap('Full'); town('Grande Prairie'); look('start')
         if pg.evaluate("_dbg().P.sel") != 4: bad.append(name + ' tapping the map does not pick a start')
         town('Grande Prairie'); look('difficulty'); tap('Normal'); tap('Standard'); look('firsttime'); tap('Show me around'); look('map')
         tap('March or attack'); look('targets'); town('High Level'); look('army')

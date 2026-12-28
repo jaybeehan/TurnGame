@@ -7,7 +7,7 @@ with sync_playwright() as p:
     for start in range(5):
         pg = b.new_context(viewport={'width': 960, 'height': 540}, device_scale_factor=2, is_mobile=True).new_page(); pg.on('pageerror', lambda e: bad.append(str(e))); pg.goto(url); pg.wait_for_timeout(200)
         key = lambda k, n=1: [pg.keyboard.press(k) for _ in range(n)]
-        key('Enter'); key('ArrowDown', start); key('Enter', 4)
+        key('ArrowDown'); key('Enter'); key('ArrowDown'); key('Enter'); key('ArrowDown', start); key('Enter', 4)
         if start == 0: pg.wait_for_timeout(80)
         said = []; n = 0
         for step in range(60):
@@ -37,6 +37,28 @@ with sync_playwright() as p:
         print(start, 'flags', c, 'turn', s['turn'], 'messages', len(said))
         if not (c.get('a') and c.get('r') and c.get('b')): bad.append(f'start {start}: guide skipped something {c}')
         if start == 0: print('\n'.join('   ' + x for x in said))
+    # the same for the simple rules: do exactly what the guide says until turn 2
+    for seed in range(12):
+        touch = seed % 2; pg = b.new_context(viewport={'width': 412, 'height': 898} if touch else {'width': 960, 'height': 540}, is_mobile=True, has_touch=bool(touch)).new_page(); pg.on('pageerror', lambda e: bad.append(str(e))); pg.add_init_script(f"let s={seed*7919+1};Math.random=()=>{{s=(s*16807)%2147483647;return s/2147483647}}"); pg.goto(url + ('?touch' if touch else '?tv')); pg.wait_for_timeout(200)
+        key = lambda k, n=1: [pg.keyboard.press(k) for _ in range(n)]; key('Enter', 2); said = []
+        for step in range(80):
+            pg.wait_for_timeout(60); s = pg.evaluate("()=>{const d=_dbg(),S=d.S,m=d.M[d.M.length-1],e=document.getElementById('coach');return {t:e.style.display=='block'?e.textContent:'',turn:S.turn,busy:d.busy,m:m?m.title||'BATTLE':'',items:d.P.items.map(i=>i.l+(i.dis?'*':'')),idx:d.P.idx,map:!!d.P.map}}"); t = s['t']
+            if s['m']: pg.wait_for_timeout(420); key('Enter'); continue
+            if s['busy']: pg.wait_for_timeout(100); continue
+            if s['turn'] >= 2: break
+            if t and (not said or said[-1] != t): said.append(t)
+            if 'full turn' in t: key('Escape'); key('Enter'); continue
+            if s['map']: key('Enter'); continue
+            want = next((w for w in ('Attack', 'Reinforce') if f'Choose {w}.' in t or f'Tap {w}.' in t), None)
+            if want:
+                j = next((i for i, x in enumerate(s['items']) if x == want), None)
+                if j is None: bad.append(f'simple {seed}: told {want}, menu has {s["items"]}'); break
+                for _ in range((j - s['idx']) % len(s['items'])): key('ArrowDown')
+                key('Enter'); continue
+            if re.search('Easiest first|sends everyone|no wrong pick', t): key('Enter'); continue
+            key('Escape')
+        else: bad.append(f'simple {seed}: never finished turn 1, said {said[-4:]}')
+        if seed < 2: print('\n'.join('   ' + x for x in said))
     # battle frames
     pg.evaluate("()=>{const E=Engine,S=E.newGame(1,1,5);S.turn=9;S.t[4].a=[9,4,2];S.t[2].o=2;S.t[2].a=[8,3,1];S.coach={};S.f[0].res=[50,50,50];S.f[2].home=2;localStorage.clear();localStorage.setItem('deadice.slot0',JSON.stringify(S));localStorage.setItem('deadice.last','0');localStorage.setItem('deadice.taught','1')}")
     pg.reload(); pg.wait_for_timeout(200); key('Enter'); pg.wait_for_timeout(60); key('Enter', 2); i = pg.evaluate("_dbg().P.items.findIndex(x=>x.l=='Attack Peace River')"); key('ArrowDown', i); key('Enter', 2); pg.wait_for_timeout(150); pg.screenshot(path=f'{out}/b0.png')
