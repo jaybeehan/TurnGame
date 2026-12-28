@@ -76,8 +76,8 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        updater = new Updater(this, (state, a, b) -> runOnUiThread(() -> {
-            if (!isDestroyed()) web.evaluateJavascript("window._update&&_update(" + JSONObject.quote(state) + "," + JSONObject.quote(a) + "," + JSONObject.quote(b) + ")", null);
+        updater = new Updater(this, (step, a, b) -> runOnUiThread(() -> {
+            if (!isDestroyed()) web.evaluateJavascript("window._update&&_update(" + JSONObject.quote(step) + "," + JSONObject.quote(a) + "," + JSONObject.quote(b) + ")", null);
         }));
         web.addJavascriptInterface(new Bridge(), "Native");
         FrameLayout frame = new FrameLayout(this);
