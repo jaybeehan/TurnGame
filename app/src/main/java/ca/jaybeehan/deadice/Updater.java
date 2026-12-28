@@ -11,14 +11,11 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.util.Log;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 /**
  * The "Check for updates" button. Goes online only when it is pressed, only to this project's GitHub releases.
@@ -27,7 +24,8 @@ import org.json.JSONObject;
 class Updater {
     interface Listener { void on(String state, String a, String b); }
 
-    private static final String API = "https://api.github.com/repos/jaybeehan/TurnGame/releases/latest";
+    // This page forwards to the newest release, so its address gives the version. GitHub's API would too, but it limits how often it can be asked.
+    private static final String LATEST = "https://github.com/jaybeehan/TurnGame/releases/latest";
     private static final String FILES = "https://github.com/jaybeehan/TurnGame/releases/download/";
     private static final String ACTION = "ca.jaybeehan.deadice.INSTALL_RESULT";
 
@@ -80,14 +78,13 @@ class Updater {
 
     void check() {
         work(() -> {
-            HttpURLConnection c = open(API); ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[8192]; int n;
-            try (InputStream in = c.getInputStream()) { while ((n = in.read(buf)) > 0) b.write(buf, 0, n); } finally { c.disconnect(); }
-            JSONObject r = new JSONObject(b.toString("UTF-8")); String tag = r.getString("tag_name"); // v1.0.25: the last part is the build number
-            int latest = Integer.parseInt(tag.substring(tag.lastIndexOf('.') + 1)); JSONArray a = r.getJSONArray("assets"); apk = null;
-            for (int i = 0; i < a.length(); i++) {
-                String u = a.getJSONObject(i).getString("browser_download_url");
-                if (u.startsWith(FILES) && u.endsWith(".apk")) { apk = u; size = a.getJSONObject(i).getLong("size"); }
-            }
+            HttpURLConnection c = (HttpURLConnection) new URL(LATEST).openConnection();
+            c.setInstanceFollowRedirects(false); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setRequestProperty("User-Agent", "DeadIce");
+            int code = c.getResponseCode(); String to = c.getHeaderField("Location"); c.disconnect();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("/releases/tag/(v\\d+\\.\\d+\\.(\\d+))$").matcher(to == null ? "" : to);
+            if (!m.find()) throw new IllegalStateException("GitHub gave no version (HTTP " + code + ")");
+            String tag = m.group(1); int latest = Integer.parseInt(m.group(2)); apk = null;
+            if (latest > build()) { String u = FILES + tag + "/DeadIce.apk"; HttpURLConnection f = open(u); size = f.getContentLength(); f.disconnect(); if (size > 0) apk = u; }
             Log.i("DeadIce", "update check: have " + build() + ", latest " + latest);
             if (latest > build() && apk != null) out.on("found", tag.replace("v", ""), String.valueOf(Math.max(1, size / 1024))); else out.on("latest", "", "");
         });
