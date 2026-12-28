@@ -7,7 +7,7 @@ android {
         applicationId 'ca.jaybeehan.deadice'
         minSdk 23
         targetSdk 35
-        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionCode((System.getenv('APP_BUILD') ?: System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
         versionName "1.0.${versionCode}"
     }
     signingConfigs {

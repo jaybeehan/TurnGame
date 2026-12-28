@@ -4,8 +4,8 @@ const clone = S => JSON.parse(JSON.stringify(S)), tot = (S, f) => E.owned(S, f).
 // 1. event texts match their effects
 E.EVENTS.forEach((e, n) => e.c.forEach((c, k) => { for (let r = 0; r < 12; r++) {
   const S = E.newGame(1, 1, r * 77 + 5); S.f[0].res = [50, 50, 50]; S.renown = 20; S.t[4].a = [9, 5, 2]; S.event = n;
-  const b = [...S.f[0].res], u = tot(S, 0), rn = S.renown; E.answerEvent(S, k); const d = { scrap: S.f[0].res[0] - b[0], food: S.f[0].res[1] - b[1], fuel: S.f[0].res[2] - b[2], renown: S.renown - rn }; const a = tot(S, 0).map((v, i) => v - u[i]); d.Scrapper = a[0]; d.Enforcer = a[1]; d.Rig = a[2];
-  const parse = t => { const o = { scrap: 0, food: 0, fuel: 0, renown: 0, Scrapper: 0, Enforcer: 0, Rig: 0 }; t.replace(/lose (\d+)/gi, '−$1').replace(/([+−])(\d+) (scrap|food|fuel|renown|Scrapper|Enforcer|Rig)/g, (_, s, v, w) => { o[w] += (s === '+' ? 1 : -1) * v; }); return JSON.stringify(o); };
+  const b = [...S.f[0].res], u = tot(S, 0), rn = S.renown; E.answerEvent(S, k); const d = { scrap: S.f[0].res[0] - b[0], food: S.f[0].res[1] - b[1], fuel: S.f[0].res[2] - b[2], renown: S.renown - rn }; const a = tot(S, 0).map((v, i) => v - u[i]); d.Winger = a[0]; d.Enforcer = a[1]; d.Rig = a[2];
+  const parse = t => { const o = { scrap: 0, food: 0, fuel: 0, renown: 0, Winger: 0, Enforcer: 0, Rig: 0 }; t.replace(/lose (\d+)/gi, '−$1').replace(/([+−])(\d+) (scrap|food|fuel|renown|Winger|Enforcer|Rig)/g, (_, s, v, w) => { o[w] += (s === '+' ? 1 : -1) * v; }); return JSON.stringify(o); };
   const opts = /\d%:/.test(c.d) ? c.d.split(/\d+%:/).slice(1).map(parse) : [parse(c.d)];
   if (!opts.includes(JSON.stringify(d))) fail('event text', e.n + ' / ' + c.l + ': says ' + c.d + ' did ' + JSON.stringify(d)); } }));
 // 2. the income shown is the income you get, in every season

@@ -77,9 +77,9 @@ function badge(f, x, y, r) { // each faction has its own shape as well as its ow
 }
 
 /* ---------- map ---------- */
-var Z = E.MAP, KY = 0, polys, PT; // KY stretches the map downward to fill a phone held upright
+var Z = E.MAP, KY = 0, KB = '', polys, PT; // KY stretches the map downward to fill a phone held upright
 function stretch(k) {
-  if (k === KY) return; KY = k;
+  if (k === KY && KB === Z.id) return; KY = k; KB = Z.id;
   polys = Z.cells.map(function (c) { return c.map(function (v) { return v.x.toFixed(1) + ',' + (v.y * k).toFixed(1); }).join(' '); });
   PT = Z.pts.map(function (p) { return [p[0], p[1] * k]; });
   $('map').setAttribute('viewBox', '-20 -20 1120 ' + (1000 * k + 40).toFixed(1));
@@ -89,8 +89,10 @@ window._pt = function (i) { return PT[i].concat(KY); };
 var layers = ['', '', ''];
 function layer(n, html) { if (layers[n] !== html) { layers[n] = html; $('map' + n).innerHTML = html; } } // redraw only what changed: TV chips are slow
 function drawMap() {
+  E.board(S); stretch(KY);
   var o = '', top = '', base;
   polys.forEach(function (p, i) {
+    if (!p) return;
     var f = S ? S.t[i].o : -1;
     o += '<polygon data-t="' + i + '" points="' + p + '" fill="' + (f < 0 ? LAND : COL[f]) + '" fill-opacity="' + (f < 0 ? 1 : 0.62) + '" stroke="' + BG + '" stroke-width="7" stroke-linejoin="round"/>';
   });
@@ -98,12 +100,13 @@ function drawMap() {
   if (hot) o += '<polygon points="' + polys[hot.i] + '" fill="' + hot.c + '"/>';
   var sel = P && P.sel !== undefined ? P.sel : cur;
   if (S || (P && P.sel !== undefined)) o += '<polygon points="' + polys[sel] + '" fill="#fff" fill-opacity=".16" stroke="#fff" stroke-width="9" stroke-linejoin="round"/>';
-  var big = !TOUCH ? 1 : KY > 1 ? 1.22 : 1.12; // bigger names on phones
+  var big = !TOUCH ? 1 : KY > 1 ? 1.22 : 1.12, zoom = S && S.quick ? 1.22 : 1; big *= zoom; // bigger names on phones, and on the small board
   PT.forEach(function (p, i) {
-    var f = S ? S.t[i].o : -1, x = p[0], y = p[1] - 8, city = E.TOWNS[i][4], r = city ? 31 : 26;
+    if (!polys[i]) return;
+    var f = S ? S.t[i].o : -1, x = p[0], y = p[1] - 8, city = E.TOWNS[i][4], r = (city ? 31 : 26) * zoom;
     if (S) {
       if (f >= 0 && S.f[f].home === i) top += '<path transform="translate(' + (x + r - 9) + ',' + (y - r - 15) + ')" fill="#fff" stroke="' + BG + '" stroke-width="2" d="M15 0l4.500 10 10.500 1-8 7 2.500 11L15 23 5.500 29 8 18 0 11l10.500-1z"/>';
-      top += badge(f, x, y, r) + '<text x="' + x + '" y="' + (y + 11) + '" font-size="32" style="font-weight:800" fill="' + (f < 0 ? '#dfe8e3' : BG) + '">' + E.power(S.t[i].a) + '</text>';
+      top += badge(f, x, y, r) + '<text x="' + x + '" y="' + (y + 11 * zoom) + '" font-size="' + 32 * zoom + '" style="font-weight:800" fill="' + (f < 0 ? '#dfe8e3' : BG) + '">' + E.power(S.t[i].a) + '</text>';
     } else top += '<circle cx="' + x + '" cy="' + y + '" r="' + (city ? 11 : 7) + '" fill="#f5eedd"/>';
     top += '<text x="' + Math.min(x, 1092 - names[i].length * 6.4 * big) + '" y="' + (y + r + 27 * big) + '" font-size="' + (city ? 32 : 28) * big + '" fill="#fff" stroke="' + BG + '" stroke-width="6" stroke-linejoin="round" style="paint-order:stroke">' + names[i] + '</text>';
   });
@@ -113,7 +116,9 @@ function drawMap() {
     top += '<path d="M' + x1 + ' ' + y1 + 'L' + hx + ' ' + hy + '" stroke="' + BG + '" stroke-width="22"/><path d="M' + x1 + ' ' + y1 + 'L' + hx + ' ' + hy + '" stroke="#fff" stroke-width="12"/><polygon fill="#fff" stroke="' + BG + '" stroke-width="4" points="' + [x2, y2, hx - uy * 24, hy + ux * 24, hx + uy * 24, hy - ux * 24].join(' ') + '"/>';
   }
   layer(0, base); layer(1, o); layer(2, top);
+  $('legend').className = S && S.quick ? 'low' : '';
   $('legend').innerHTML = !S ? '' : (S.practice ? S.f.slice(0, 2) : S.f).map(function (f, k) {
+    if (f.absent) return '';
     var n = E.owned(S, k).length;
     return '<div class="' + (f.alive ? '' : 'out') + '"><svg viewBox="0 0 48 48">' + badge(k, 24, 24, 17) + '</svg>' + f.name + '<span>' + n + (E.truce(S, 0, k) && k ? ', truce' : '') + '</span></div>';
   }).join('');
@@ -125,8 +130,8 @@ function price(c) { var r = []; ['scrap', 'food', 'fuel'].forEach(function (n, k
 function topHtml() {
   var s = E.season(S), n = E.owned(S, 0).length, inc = E.forecast(S, 0), r = S.f[0].res;
   if (S.practice) n = 0;
-  return '<div class="season"><span>' + s.name + '</span><small>Year ' + E.year(S) + ', turn ' + S.turn + '</small></div><div class="sd">' + (E.rally(S) && !S.f[0].n ? '<b class="up">Backs to the wall: extra supplies, +25% defence.</b>' : S.f[0].n ? 'Your next attack this turn costs ' + E.attackCost(S, 0) + ' fuel.' : s.d) + '</div>' +
-    (S.practice ? '<div><b>Practice game.</b> Take Edmonton to finish.</div><div class="prog"><i style="width:' + lesson().n / LESSONS * 100 + '%"></i></div>' : '<div>' + (S.landed && !S.endless ? (S.f[5].alive ? '<b class="dn">Convoy towns left: ' + E.owned(S, 5).length + '.</b> ' : '') + 'You hold ' : S.landAt && !S.landed ? '<b class="dn">The Convoy lands in ' + (S.landAt - S.turn + 1) + (S.landAt === S.turn ? ' turn' : ' turns') + '.</b> You hold ' : '') + '<b>' + n + '</b>' + (S.endless ? ' towns held' : ' of ' + E.GOAL + (S.landed || S.landAt ? ' towns' : S.long ? ' towns' : ' towns to win')) + '</div><div class="prog"><i style="width:' + Math.min(100, n / E.GOAL * 100) + '%"></i></div>') +
+  return '<div class="season"><span>' + s.name + '</span><small>' + (S.quick ? 'Turn ' + S.turn + ' of ' + E.QUICK.turns : 'Year ' + E.year(S) + ', turn ' + S.turn) + '</small></div><div class="sd">' + (E.rally(S) && !S.f[0].n ? '<b class="up">Backs to the wall: extra supplies, +25% defence.</b>' : S.f[0].n ? 'Your next attack this turn costs ' + E.attackCost(S, 0) + ' fuel.' : s.d) + '</div>' +
+    (S.practice ? '<div><b>Practice game.</b> Take Edmonton to finish.</div><div class="prog"><i style="width:' + lesson().n / LESSONS * 100 + '%"></i></div>' : '<div>' + (S.landed && !S.endless ? (S.f[5].alive ? '<b class="dn">Convoy towns left: ' + E.owned(S, 5).length + '.</b> ' : '') + 'You hold ' : S.landAt && !S.landed ? '<b class="dn">The Convoy lands in ' + (S.landAt - S.turn + 1) + (S.landAt === S.turn ? ' turn' : ' turns') + '.</b> You hold ' : '') + '<b>' + n + '</b>' + (S.endless ? ' towns held' : ' of ' + E.goal(S) + (S.quick && S.turn >= E.QUICK.turns ? ' towns. <b>Last turn: most towns wins.</b>' : S.quick ? ' towns to win outright' : S.landed || S.landAt ? ' towns' : S.long ? ' towns' : ' towns to win')) + '</div><div class="prog"><i style="width:' + Math.min(100, n / E.goal(S) * 100) + '%"></i></div>') +
     '<div class="res">' + r.map(function (v, k) { return '<div>' + RI[k] + '<span>' + (v > 9999 ? Math.floor(v / 1000) + 'k' : v) + '</span><em class="' + (inc[k] < 0 ? 'neg' : '') + '">' + sign(inc[k]) + '</em></div>'; }).join('') + '</div>';
 }
 function armyHtml(a) { var h = a.map(function (n, k) { return n ? UI[k] + '<span>' + n + '</span>' : ''; }).join(''); return '<div class="army">' + (h || 'Empty') + '</div>'; }
@@ -142,7 +147,7 @@ function rowHtml(it, on, k) {
 function draw() {
   drawMap();
   if (P) {
-    $('panel').className = P.map ? 'idle' : '';
+    $('panel').className = P.map ? 'idle' : P.root ? 'root' : '';
     $('top').innerHTML = P.top !== undefined ? P.top : topHtml();
     $('card').innerHTML = P.card || '';
     // keep long lists on screen
@@ -202,7 +207,7 @@ function press(k) {
 function neighbour(i, k) {
   var a = Z.pts[i], v = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[k], b = -1, bs = 1e9;
   Z.pts.forEach(function (p, j) {
-    if (j === i) return; var dx = p[0] - a[0], dy = p[1] - a[1], along = dx * v[0] + dy * v[1], off = Math.abs(dx * v[1]) + Math.abs(dy * v[0]);
+    if (j === i || !Z.cells[j].length) return; var dx = p[0] - a[0], dy = p[1] - a[1], along = dx * v[0] + dy * v[1], off = Math.abs(dx * v[1]) + Math.abs(dy * v[0]);
     if (along < 12 || off > along * 1.9) return; var s = along + off * 1.35; if (s < bs) { bs = s; b = j; }
   });
   return b;
@@ -248,7 +253,7 @@ var KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'r
 window.addEventListener('keydown', function (e) { var k = KEYS[e.key]; if (k) { e.preventDefault(); window.tv(k); } });
 
 /* ---------- town menus ---------- */
-function mapView() { setPanel({ map: true, card: townHtml(cur), items: townItems(cur).slice(0, 4), max: 4, hint: '<b>Arrows</b> look around &nbsp; <b>OK</b> give orders &nbsp; <b>Back</b> menu and end turn' }); }
+function mapView() { E.board(S); setPanel({ map: true, card: townHtml(cur), items: townItems(cur).slice(0, 4), max: 4, hint: '<b>Arrows</b> look around &nbsp; <b>OK</b> give orders &nbsp; <b>Back</b> menu and end turn' }); }
 function chance(q) { return q > 1.7 ? 'Very good odds' : q > 1.25 ? 'Good odds' : q > 0.95 ? 'Close fight' : q > 0.7 ? 'Risky' : 'Long shot'; }
 function townItems(i) {
   var t = S.t[i];
@@ -326,13 +331,13 @@ function lesson() { // what to teach now, and the exact steps that do it
     var from = Z.nb[i].filter(mine).sort(function (a, b) { return E.power(E.ready(S, b)) - E.power(E.ready(S, a)); })[0];
     if (from === undefined) return i === 5 ? take(0, 'We need a town next door first.') : take(5, 'We need Slave Lake to reach Edmonton.');
     if (!E.canAttack(S, 0, i) && E.count(E.ready(S, from)) && E.odds(S, from, i, E.ready(S, from)) >= 1.15) return { why: why, at: from, path: ['March or attack', 'Attack ' + names[i], 'Attack'] };
-    if (!E.canRecruit(S, 0, from, 0) && S.f[0].res[1] > 6) return { why: 'We need more people in ' + names[from] + ' before that attack.', at: from, path: ['Recruit', 'Scrapper'] };
+    if (!E.canRecruit(S, 0, from, 0) && S.f[0].res[1] > 6) return { why: 'We need more people in ' + names[from] + ' before that attack.', at: from, path: ['Recruit', 'Winger'] };
     return { why: 'That is all we can do this turn. New recruits can fight on the next one.', end: true };
   }
   function n(k, o) { o.n = k; return o; }
   if (!c.one && !mine(0)) return n(1, take(0, 'The number on each town is the army there. You have 14 in Grande Prairie, and High Level has only 4. Go and take it.'));
   c.one = 1;
-  if (!c.r) return E.canRecruit(S, 0, 4, 0) ? n(2, { why: 'Time for new supplies.', end: true }) : n(2, { why: '<b>High Level is yours.</b> But your army moved out, so home is nearly empty. Recruit someone to stay.', at: 4, path: ['Recruit', 'Scrapper'] });
+  if (!c.r) return E.canRecruit(S, 0, 4, 0) ? n(2, { why: 'Time for new supplies.', end: true }) : n(2, { why: '<b>High Level is yours.</b> But your army moved out, so home is nearly empty. Recruit someone to stay.', at: 4, path: ['Recruit', 'Winger'] });
   if (!c.b) return E.canBuild(S, 0, 4, 'still') ? n(3, { why: 'Time for new supplies.', end: true }) : n(3, { why: 'Every attack burns <b>fuel</b>, and each extra one in a turn costs more. A Fuel still makes 2 every turn.', at: 4, path: ['Build', 'Fuel still'] });
   if (S.turn < 2) return n(4, { why: 'Troops move once a turn, and recruits can move on the next one. We are done for now.', end: true });
   if (!c.five && !mine(5)) return n(5, take(5, 'Slave Lake will put up a real fight. In battle, watch the bars: they show what the enemy is leaning toward.'));
@@ -348,7 +353,7 @@ function practiceText() {
   if (L.menu) return P.map ? why + (TOUCH ? 'Tap <b>Menu</b>' : 'Press <b>Back</b>') + ', then <b>' + L.menu + '</b>, then <b>' + L.then + '</b>.' : back;
   if (P.map) return why + (cur !== L.at ? (TOUCH ? 'Tap <b>' : 'Use the <b>arrows</b> to go to <b>') + names[L.at] + '</b>.' : TOUCH ? 'Tap <b>' + L.path[0] + '</b>.' : 'Press <b>OK</b> on <b>' + names[L.at] + '</b>.');
   if (P.items.some(function (x) { return x.l === 'March or attack'; }) ? cur !== L.at : P.from !== undefined && P.from !== L.at) return back;
-  for (var k = L.path.length - 1; k >= 0; k--) if ((!P.army || k === 2) && P.items.some(function (x) { return !x.dis && (L.path[k] === 'Scrapper' ? /^Scrapper,/.test(x.l) : x.l === L.path[k]); })) return ok + ' <b>' + L.path[k] + '</b>.' + (P.army ? (TOUCH ? ' Plus and minus' : ' Left and right') + ' change who goes. One stays home unless you say otherwise.' : '');
+  for (var k = L.path.length - 1; k >= 0; k--) if ((!P.army || k === 2) && P.items.some(function (x) { return !x.dis && (L.path[k] === 'Winger' ? /^Winger,/.test(x.l) : x.l === L.path[k]); })) return ok + ' <b>' + L.path[k] + '</b>.' + (P.army ? (TOUCH ? ' Plus and minus' : ' Left and right') + ' change who goes. One stays home unless you say otherwise.' : '');
   return back;
 }
 window._lesson = function () { return S && S.practice ? lesson() : null; };
@@ -373,7 +378,7 @@ function coachText() {
   if (on('March or attack')) return cur !== h ? 'Press <b>Back</b>, then go to <b>' + H + '</b>.' : step === 'a' ? 'Choose <b>March or attack</b>.' : step === 'r' ? 'Choose <b>Recruit</b>.' : 'Choose <b>Build</b>.';
   if (/^(Attack|March to) ./.test(f) && !P.army) return 'Everyone next door is listed, easiest first. <b>' + f.replace(/^\S+ /, '') + '</b> is an easy start.';
   if (P.army) return '<b>Left and right</b> change who goes. Leaving someone home is wise. Now choose <b>Attack</b>.';
-  if (/^Scrapper/.test(f)) return c.r ? 'Good. Recruit more if you like: they can move next turn. Then press <b>Back</b>.' : 'People eat, so watch your food, the middle number up top. Press <b>OK</b> to recruit a <b>Scrapper</b>.';
+  if (/^Winger/.test(f)) return c.r ? 'Good. Recruit more if you like: they can move next turn. Then press <b>Back</b>.' : 'People eat, so watch your food, the middle number up top. Press <b>OK</b> to recruit a <b>Winger</b>.';
   if (f === 'Greenhouse') return 'A <b>Greenhouse</b> feeds a bigger army. A <b>Fuel still</b> lets you attack more often. Either is a good first pick.';
   return 'Press <b>Back</b> to return.';
 }
@@ -386,7 +391,7 @@ function touchCoach(c, h, H, f) {
   if (home) return step === 'a' ? '<b>' + H + ' is yours.</b> The number is how strong your army is there. Tap <b>March or attack</b>.' : step === 'r' ? 'Each extra attack this turn costs more fuel, so build up instead. Tap <b>Recruit</b>.' : 'There is room to build here. Tap <b>Build</b>.';
   if (/^(Attack|March to) ./.test(f) && !P.army) return 'You can reach these towns, easiest first. <b>' + f.replace(/^\S+ /, '') + '</b> is an easy start. Tap it on the map or in the list.';
   if (P.army) return '<b>Plus and minus</b> change who goes. Leaving someone home is wise. Now tap <b>Attack</b>.';
-  if (/^Scrapper/.test(f)) return c.r ? 'Good. Recruit more if you like: they can move next turn. Then tap <b>Back</b>.' : 'People eat, so watch your food, the middle number up top. Tap <b>Scrapper</b> to recruit one.';
+  if (/^Winger/.test(f)) return c.r ? 'Good. Recruit more if you like: they can move next turn. Then tap <b>Back</b>.' : 'People eat, so watch your food, the middle number up top. Tap <b>Winger</b> to recruit one.';
   if (f === 'Greenhouse') return 'A <b>Greenhouse</b> feeds a bigger army. A <b>Fuel still</b> lets you attack more often. Either is a good first pick.';
   return 'Tap <b>Back</b>.';
 }
@@ -484,6 +489,10 @@ async function between() {
 }
 async function finale() {
   var w = S.over.win, st = S.stats; (w ? snd.horn : snd.lose)(); save();
+  if (S.quick) {
+    var d = S.diff, q = await ask(w ? 'You win' : 'They win', '<p>' + S.over.why + '</p><p>' + st.won + ' battles won, ' + st.lost + ' lost, ' + st.taken + ' towns taken.</p>', [{ l: 'Play again', d: 'New rivals, new corner of the map', main: true }, { l: 'Back to title' }]);
+    if (!window._noSave) put('slot3', ''); S = null; if (q === 0) startQuick(d); else title(); return;
+  }
   var items = [{ l: 'Back to title' }]; if (w) items.push({ l: 'Keep playing', d: 'No goal, no end. Just the province.' });
   var k = await ask(w ? 'Alberta is yours' : 'The ice goes quiet', '<p>' + S.over.why + '</p><p>' + S.turn + ' turns on ' + E.DIFF[S.diff].name + (S.long ? ', long campaign' : '') + '. ' + st.won + ' battles won, ' + st.lost + ' lost, ' + st.taken + ' towns taken.</p>', items);
   if (k === 1) { S.endless = true; S.over = null; save(); mapView(); await between(); } else { if (!window._noSave) put('slot' + slot, ''); S = null; title(); }
@@ -522,9 +531,9 @@ async function endTurn() {
   if (news.length || dawn.notes.length || dawn.season || threat) {
     await tell(dawn.season ? sea.name + ' is here' : 'Turn ' + S.turn, (dawn.season ? '<p>' + sea.d + '</p>' : '') + dawn.notes.map(function (n) { return '<p class="dn"><b>' + n + '.</b></p>'; }).join('') + news.map(function (l) { return '<div class="ev">' + l.x + '</div>'; }).join('') + threat);
   }
-  for (var k = 1; k < S.f.length; k++) if (!S.endless && E.owned(S, k).length >= E.GOAL - 5 && (S.warned || {})[k] === undefined) {
+  for (var k = 1; k < S.f.length; k++) if (!S.endless && E.owned(S, k).length >= E.nearly(S) && (S.warned || {})[k] === undefined) {
     S.warned = S.warned || {}; S.warned[k] = 1; save(); snd.horn();
-    await tell(S.f[k].name + ' are close to winning', '<p>They hold ' + E.owned(S, k).length + ' towns. At ' + E.GOAL + ', the province is theirs and you lose.</p><p>Go after them now, starting with their weakest border towns. Any truce with them is over.</p>' + quote(k, 'winning'));
+    await tell(S.f[k].name + ' are close to winning', '<p>They hold ' + E.owned(S, k).length + ' towns. At ' + E.goal(S) + ', ' + (S.quick ? 'they win' : 'the province is theirs and you lose') + '.</p><p>Go after them now, starting with their weakest border towns. Any truce with them is over.</p>' + quote(k, 'winning'));
   }
   if (E.rally(S) && !S.rallied) { S.rallied = 1; save(); await tell('Backs to the wall', '<p>Word gets out that you are still standing. People start showing up with whatever they can carry.</p><p><b>While you are this far behind, you get 6 scrap, 4 food and 2 fuel extra every turn, and +25% defence.</b></p>'); }
   await between(); if (S && S.event !== null) await event();
@@ -548,17 +557,44 @@ async function trade(idx) {
   if (k < 4) { did('t'); E.trade(S, k); save(); mapView(); await trade(k); }
 }
 async function rivals(idx) {
-  var last = S.practice ? 1 : S.f.length - 1, items = E.RIVALS.slice(0, last).map(function (r, n) { var f = n + 1, w = E.truceBlock(S, f), T = E.truceTerms(S, f);
+  var who = E.RIVALS.map(function (r, n) { return n + 1; }).filter(function (f) { return S.f[f] && !S.f[f].absent && !(S.practice && f > 1); }), last = who.length, items = who.map(function (f) {
+    var r = E.RIVALS[f - 1]; var w = E.truceBlock(S, f), T = E.truceTerms(S, f);
     return { l: r.name, d: !S.f[f].alive ? 'Wiped out' : towns(E.owned(S, f).length) + ', strength ' + E.factionPower(S, f) + '. ' + r.d + (w ? '<br>' + w : ''), v: w ? '' : T.turns + ' turn truce<br>' + T.cost + ' scrap', dis: !!w }; });
   items.push({ l: 'Done' });
   var k = await ask('Rivals', 'You hold ' + towns(E.owned(S, 0).length) + ' with strength ' + E.factionPower(S, 0) + '. During a truce, neither side can attack the other.', items, { back: last, idx: last });
-  if (k < last) { E.buyTruce(S, k + 1); save(); mapView(); snd.win(); await tell('Truce', quote(k + 1, 'truce')); rivals(); }
+  if (k < last) { E.buyTruce(S, who[k]); save(); mapView(); snd.win(); await tell('Truce', quote(who[k], 'truce')); rivals(); }
 }
 async function crew() { await tell('Your crew', '<div class="crew">' + S.perks.map(function (p) {
   var x = E.PERKS[p]; return '<p><b>' + (x && p !== E.STARTS[S.start].perk ? x.name : 'From ' + names[E.STARTS[S.start].t]) + '.</b> ' + (p === E.STARTS[S.start].perk ? E.STARTS[S.start].d : x.d) + '</p>'; }).join('') + '</div><p>Earn renown by taking towns, holding off attacks and making good choices.</p>', 'Done'); }
 async function settings() {
-  var k = await ask('Settings', '', [{ l: 'Sound', v: opt.sound ? 'On' : 'Off' }, { l: 'Rival turns', v: opt.fast ? 'Fast' : 'Normal' }, { l: 'Screen size', d: 'Make it smaller if the edges are cut off', v: opt.size + '%' }, { l: 'Done' }], { back: 3, idx: settings.i || 0 });
-  if (k === 0) opt.sound = opt.sound ? 0 : 1; if (k === 1) opt.fast = opt.fast ? 0 : 1; if (k === 2) { opt.size = opt.size > 90 ? opt.size - 2 : 100; fit(); } put('opt', JSON.stringify(opt)); settings.i = k; if (k < 3) await settings(); else settings.i = 0;
+  var up = null; try { up = window.Native && window.Native.build ? window.Native.build() : null; } catch (e) { }
+  var items = [{ l: 'Sound', v: opt.sound ? 'On' : 'Off' }, { l: 'Rival turns', v: opt.fast ? 'Fast' : 'Normal' }, { l: 'Screen size', d: 'Make it smaller if the edges are cut off', v: opt.size + '%' }];
+  if (up) items.push({ l: 'Check for updates', d: 'You have version 1.0.' + up });
+  items.push({ l: 'Done' });
+  var done = items.length - 1, k = await ask('Settings', '', items, { back: done, idx: settings.i || 0 });
+  if (k === 0) opt.sound = opt.sound ? 0 : 1; if (k === 1) opt.fast = opt.fast ? 0 : 1; if (k === 2) { opt.size = opt.size > 90 ? opt.size - 2 : 100; fit(); } put('opt', JSON.stringify(opt));
+  settings.i = k; if (k === 3 && up) await update(); if (k < done) await settings(); else settings.i = 0;
+}
+function update() { // one window that follows the native updater from check to install
+  return new Promise(function (res) {
+    var m = { title: 'Updates', text: '', items: [] }, over = false;
+    function close() { over = true; window._update = null; closeModal(m); res(); }
+    function show(text, items, back) { if (over) return; m.text = '<p>' + text + '</p>'; m.items = items; m.idx = 0; m.onBack = back === false ? function () { } : close; draw(); }
+    var shut = { l: 'Close', go: close }, again = { l: 'Try again', main: true, go: check };
+    function check() { show('Checking GitHub for a newer version...', [shut]); window.Native.checkUpdate(); }
+    function install() { show('Getting ready...', [], false); window.Native.installUpdate(); }
+    window._update = function (state, a, b) {
+      console.log('DEADICE update ' + state + ' ' + a);
+      if (state === 'latest') { snd.ok(); show('You have the newest version.', [shut]); }
+      else if (state === 'found') { snd.win(); show('<b>Version ' + a + ' is out.</b> It is a small download (' + b + ' KB), and your saves stay where they are.', [{ l: 'Update now', main: true, go: install }, { l: 'Not now', go: close }]); }
+      else if (state === 'progress') show('Downloading: ' + a + '%', [], false);
+      else if (state === 'confirm') show('Android will ask if you want to update. Say yes. The game closes while it updates, so open <b>Dead Ice</b> again afterwards.', [shut]);
+      else if (state === 'permission') show('Android needs your permission first. In the next screen, turn on <b>Dead Ice</b>, or <b>Allow from this source</b>. Then come back here and choose <b>Try again</b>.', [{ l: 'Open that setting', main: true, go: function () { window.Native.allowInstalls(); } }, { l: 'Try again', go: install }, shut]);
+      else if (state === 'cancelled') show('No problem. Nothing was changed.', [shut]);
+      else { snd.no(); show(a || 'Something went wrong. Nothing was changed.', [again, shut]); }
+    };
+    openModal(m); check();
+  });
 }
 async function help() {
   var G = E.GOAL;
@@ -566,23 +602,30 @@ async function help() {
     ['The goal', '<p>Hold <b>' + G + ' of ' + E.TOWNS.length + ' towns</b>, or wipe out all four rivals. If a rival gets to ' + G + ' first, you lose.</p><p>The number on each town is the strength of the army there. At ' + E.PACT + ' towns the rivals team up against you. Stars mark home bases. Take one and you get half of what they had stored.</p>'],
     ['Your turn', TOUCH ? '<p>Tap a town, then choose to march, recruit or build. Each fighter moves once a turn, and new recruits wait until the next one.</p><p>When you are done, tap <b>End turn</b>.</p>' : '<p>Pick a town and press <b>OK</b> to march, recruit or build. Each fighter moves once a turn, and new recruits wait until the next one.</p><p>When you are done, press <b>Back</b> and choose <b>End turn</b>.</p>'],
     ['Supplies', '<p><b>Scrap</b> pays for troops and buildings. <b>Food</b> feeds your fighters every turn. <b>Fuel</b> is what an attack costs, and each extra attack in the same turn costs more than the last.</p><p>Too much of one thing? <b>Trade</b> is in the ' + (TOUCH ? 'menu' : 'Back menu') + '.</p><p>Run out of food and people leave. In <b>winter</b> food is cut in half, but the ice roads make attacks almost free. Stock up in the fall.</p>'],
-    ['Battles', '<p><b>Rush</b> beats Flank. <b>Flank</b> beats Hold. <b>Hold</b> beats Rush.</p><p>The bars show what the enemy is leaning toward. Pick the tactic that beats it. Rigs are best at Rush, Enforcers at Hold and Scrappers at Flank, and doing the same thing twice in a row is weaker.</p><p>Attackers have five rounds to break through.</p>']];
+    ['Battles', '<p><b>Rush</b> beats Flank. <b>Flank</b> beats Hold. <b>Hold</b> beats Rush.</p><p>The bars show what the enemy is leaning toward. Pick the tactic that beats it. Rigs are best at Rush, Enforcers at Hold and Wingers at Flank, and doing the same thing twice in a row is weaker.</p><p>Attackers have five rounds to break through.</p>']];
   for (var i = 0; i < pages.length; i++) if (await ask(pages[i][0], pages[i][1], [{ l: i < 3 ? 'Next' : 'Got it' }], { back: 1 }) === 1) return; // Back leaves the help
 }
 
 /* ---------- title and new campaign ---------- */
 var LOGO = '<div class="logo">DEAD<br><i>ICE</i></div>';
+async function quick() {
+  var old = readSlot(3), items = E.DIFF.map(function (d) { return { l: d.name, d: d.d }; }); if (old) items.unshift({ l: 'Pick up where you left off', d: describe(old), main: true });
+  var k = await ask('Quick game', '<p>Twelve towns, two rivals, six turns. Hold <b>' + E.QUICK.goal + ' towns</b> to win outright, or have the most when time runs out.</p><p>Winter comes on turn 5, when attacks are nearly free. Save something for it.</p>', items, { idx: old ? 0 : 1, back: 9 });
+  if (k === 9) return; if (old && k === 0) return load(3); startQuick(k - (old ? 1 : 0));
+}
+function startQuick(d) { slot = 3; S = E.newQuick(d, (Date.now() ^ (Math.random() * 1e9)) | 0); cur = S.f[0].home; save(); snd.horn(); mapView(); }
 function title() {
   M = []; busy = false; banner('');
-  var last = +get('last') || 0, s = readSlot(last), any = [0, 1, 2].some(readSlot), items = [];
+  var last = +get('last') || 0; if (!readSlot(last)) last = [0, 1, 2, 3].filter(readSlot)[0] || 0;
+  var s = readSlot(last), any = [0, 1, 2].some(readSlot), items = [];
   if (s) items.push({ l: 'Continue', d: describe(s), go: function () { load(last); } });
-  items.push({ l: 'New campaign', go: function () { pickStart(0); } }, { l: 'Practice game', d: s ? '' : 'Learn by playing. About five minutes.', go: practice });
+  items.push({ l: 'New campaign', go: function () { pickStart(0); } }, { l: 'Quick game', d: s ? '' : 'Twelve towns, six turns, five to ten minutes', go: quick }, { l: 'Practice game', d: s ? '' : 'Learn by playing. About five minutes.', go: practice });
   if (any) items.push({ l: 'Load campaign', go: slots });
   items.push({ l: 'Watch a game', go: function () { window._watchStart(); } }, { l: 'How to play', go: help }, { l: 'Settings', go: settings });
-  setPanel({ max: 7, top: LOGO + (any ? '' : '<div class="lead">The power went out for good. The towns of Alberta did not. Take the province back, one frozen highway at a time.</div>'), items: items, hint: '<b>Arrows</b> move &nbsp; <b>OK</b> choose', root: true, onBack: function () { if (window.Native) window.Native.exit(); } });
+  setPanel({ max: 8, top: LOGO + (s ? '' : '<div class="lead">The power went out for good. The towns of Alberta did not. Take the province back, one frozen highway at a time.</div>'), items: items, hint: '<b>Arrows</b> move &nbsp; <b>OK</b> choose', root: true, onBack: function () { if (window.Native) window.Native.exit(); } });
 }
 function towns(n) { return n + (n === 1 ? ' town' : ' towns'); }
-function describe(s) { return names[E.STARTS[s.start].t] + ', turn ' + s.turn + ', ' + towns(E.owned(s, 0).length) + ', ' + E.DIFF[s.diff].name + (s.long ? ', long' : ''); }
+function describe(s) { return s.quick ? 'Quick game, turn ' + s.turn + ' of ' + E.QUICK.turns + ', ' + towns(E.owned(s, 0).length) + ', ' + E.DIFF[s.diff].name : names[E.STARTS[s.start].t] + ', turn ' + s.turn + ', ' + towns(E.owned(s, 0).length) + ', ' + E.DIFF[s.diff].name + (s.long ? ', long' : ''); }
 function load(n) { S = readSlot(n); if (!S) return title(); slot = n; console.log('DEADICE loaded turn ' + S.turn); cur = S.f[0].home; if (S.t[cur].o !== 0 && E.owned(S, 0).length) cur = E.owned(S, 0)[0]; mapView(); (async function () { await between(); if (S && S.event !== null) await event(); })(); }
 async function slots() {
   var sv = [0, 1, 2].map(readSlot), k = await ask('Load campaign', '', sv.map(function (s, n) { return { l: 'Slot ' + (n + 1), d: s ? describe(s) : 'Empty', dis: !s }; }).concat([{ l: 'Back' }]), { back: 3, idx: sv.findIndex(Boolean) });

@@ -26,7 +26,7 @@ with sync_playwright() as p:
         pg.locator('[data-k=left]').first.tap(); pg.wait_for_timeout(50)
         if '3 of 5' not in pg.locator('#list').text_content(): bad.append(name + ' minus does not work: ' + pg.locator('#list').text_content())
         pg.locator('[data-k=right]').first.tap(); tap('Attack'); pg.wait_for_timeout(1900)
-        look('after_attack'); town('Grande Prairie'); tap('Recruit'); look('recruit'); tap('Scrapper'); tap('Back'); tap('Build'); look('build'); tap('Greenhouse'); tap('Back'); look('done')
+        look('after_attack'); town('Grande Prairie'); tap('Recruit'); look('recruit'); tap('Winger'); tap('Back'); tap('Build'); look('build'); tap('Greenhouse'); tap('Back'); look('done')
         t = pg.locator('#coach').text_content()
         if 'End turn' not in t: bad.append(f'{name} guide did not finish: {t}')
         tap('Menu'); look('menu'); tap('Rivals and truces'); look('rivals'); pg.touchscreen.tap(4, h - 5); pg.wait_for_timeout(80)

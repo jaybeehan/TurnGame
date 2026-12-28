@@ -15,11 +15,15 @@ A turn-based conquest game for Android TV, set in the ruined towns of Alberta. O
 
 Or from a computer with adb: `adb connect TV_IP` then `adb install -r DeadIce.apk`.
 
-New versions install over the old one and keep your saves.
+To update later, open **Settings > Check for updates** in the game. New versions install over the old one and keep your saves. The game only goes online when you press that button.
 
 ## On a phone or tablet
 
 The same APK works. Open the download address in the phone's browser and install it. Phones get their own layouts, upright and sideways, with bigger text and touch controls: tap a town, then tap what to do. Saves stay on each device.
+
+## Quick game
+
+Twelve towns in central Alberta, two random rivals and six turns. Hold 7 towns to win outright, or have the most at the end. Takes 5 to 10 minutes. It has its own save, so it never replaces a campaign.
 
 ## Learning it
 

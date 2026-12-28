@@ -19,18 +19,24 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import org.json.JSONObject;
 
 /** Full-screen shell: shows the game, passes it remote or gamepad presses, and stores its saves. */
 public class MainActivity extends Activity {
     private WebView web;
     private SharedPreferences saves;
+    private Updater updater;
 
-    /** What the game can call. It only ever loads files packed in the app; there is no internet permission. */
+    /** What the game can call. It only ever loads files packed in the app; web pages are blocked. Only Updater goes online. */
     private class Bridge {
         @JavascriptInterface public void save(String key, String value) { saves.edit().putString(key, value).commit(); }
         @JavascriptInterface public String load(String key) { return saves.getString(key, ""); }
         /** True on phones and tablets, which get the touch layout. TVs do not. */
         @JavascriptInterface public boolean touch() { return isPhone(); }
+        @JavascriptInterface public int build() { return updater.build(); }
+        @JavascriptInterface public void checkUpdate() { updater.check(); }
+        @JavascriptInterface public void installUpdate() { updater.install(); }
+        @JavascriptInterface public void allowInstalls() { runOnUiThread(updater::openSetting); }
         @JavascriptInterface public void exit() { runOnUiThread(MainActivity.this::finish); }
     }
 
@@ -54,6 +60,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setUseWideViewPort(true);
         s.setTextZoom(100);
+        s.setBlockNetworkLoads(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         // Without a client, Android sends page reloads to a browser app instead of doing them here.
         web.setWebViewClient(new WebViewClient() {
@@ -69,6 +76,9 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        updater = new Updater(this, (state, a, b) -> runOnUiThread(() -> {
+            if (!isDestroyed()) web.evaluateJavascript("window._update&&_update(" + JSONObject.quote(state) + "," + JSONObject.quote(a) + "," + JSONObject.quote(b) + ")", null);
+        }));
         web.addJavascriptInterface(new Bridge(), "Native");
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(0xFF12201F);
@@ -130,5 +140,5 @@ public class MainActivity extends Activity {
     @Override protected void onResume() { super.onResume(); Log.i("DeadIce", "app resume"); }
     @Override protected void onPause() { super.onPause(); Log.i("DeadIce", "app pause"); }
     @Override protected void onStop() { web.onPause(); super.onStop(); Log.i("DeadIce", "app stop"); }
-    @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { updater.close(); web.destroy(); super.onDestroy(); }
 }

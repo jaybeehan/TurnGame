@@ -60,7 +60,7 @@ with sync_playwright() as p:
                 elif touch: click('#list .row', L['path'][0])
                 else: key('Enter')
                 continue
-            j = [i for i, x in enumerate(s['items']) if not x[1] and x[0] in s['t'] or (x[0].startswith('Scrapper,') and 'Scrapper' in s['t'])]
+            j = [i for i, x in enumerate(s['items']) if not x[1] and x[0] in s['t'] or (x[0].startswith('Winger,') and 'Winger' in s['t'])]
             if not j: bad.append(f"{name}: told \"{s['t']}\" but the menu has {s['items']}"); break
             click('#list .row >> nth=' + str(j[0]), '') if False else pg.locator('#list .row').nth(j[0]).click()
         print(f"{name:9} {end} on turn {s['turn']}, lessons {[x for x in seen if x != 'fight']}, steps {steps}, save safe {pg.evaluate('localStorage.getItem(`deadice.slot0`)') == 'KEEP'}")

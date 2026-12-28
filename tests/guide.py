@@ -29,7 +29,7 @@ with sync_playwright() as p:
                 if j is None or s['items'][j].endswith('*'): bad.append(f'start {start}: told to choose {pick}, menu has {s["items"]}'); break
                 key('ArrowDown', (j - s['idx']) % len(s['items'])); key('Enter'); continue
             if 'Recruit more' in t: key('Escape', 2); continue
-            if 'easy start' in t or 'recruit a Scrapper' in t or 'good first pick' in t: key('Enter'); continue
+            if 'easy start' in t or 'recruit a Winger' in t or 'good first pick' in t: key('Enter'); continue
             if 'press Back' in t or 'Press Back' in t: key('Escape'); continue
             bad.append(f'start {start}: no idea how to follow "{t}"'); break
         else: bad.append(f'start {start}: guide never finished, said {said[-3:]}')

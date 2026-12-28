@@ -43,7 +43,9 @@ with sync_playwright() as p:
         def goto(t):
             path = pg.evaluate("([a,t])=>{const q=[[a,[]]],s={[a]:1};while(q.length){const [c,p]=q.shift();if(c===t)return p;for(const k of ['Up','Down','Left','Right']){const n=_neighbour(c,k.toLowerCase());if(n>=0&&!s[n]){s[n]=1;q.push([n,p.concat('Arrow'+k)])}}}return null}", [S()['cur'], t])
             for k in path: key(k)
-        key('Enter'); key('ArrowDown', st); key('Enter'); s = S(); key('ArrowDown' if diff > s['modal']['idx'] else 'ArrowUp', abs(diff - s['modal']['idx'])); key('Enter'); long = bool(os.environ.get('LONG')); key('ArrowDown', int(long)); key('Enter')
+        quick = bool(os.environ.get('QUICK'))
+        if quick: key('ArrowDown'); key('Enter'); s = S(); [issues.update(['layout ' + x]) for x in pg.evaluate(OVER)]; key('ArrowDown' if diff else 'ArrowUp', abs(diff - 1)); key('Enter')
+        else: key('Enter'); key('ArrowDown', st); key('Enter'); s = S(); key('ArrowDown' if diff > s['modal']['idx'] else 'ArrowUp', abs(diff - s['modal']['idx'])); key('Enter'); long = bool(os.environ.get('LONG')); key('ArrowDown', int(long)); key('Enter')
         acts = 0; last = 0; truce_turn = -9; end = None
         for step in range(20000):
             s = S()
@@ -54,7 +56,7 @@ with sync_playwright() as p:
                 t = m['t']
                 if t in ('Lights on the prairie', 'The Convoy crosses the border', 'Rivals', 'The rivals make a deal', 'Backs to the wall') or 'close to winning' in t: pg.screenshot(path=f"{out}/g{g}_{t.split()[0]}{t.split()[-1]}.png"); seen_ev[t] += 1
                 ok = [i for i, x in enumerate(m['n']) if not x[1]]
-                if t in ('Alberta is yours', 'The ice goes quiet'): end = s; pg.screenshot(path=f'{out}/g{g}_end.png'); break
+                if t in ('Alberta is yours', 'The ice goes quiet', 'You win', 'They win'): end = s; pg.screenshot(path=f'{out}/g{g}_end.png'); break
                 if t == 'BATTLE':
                     lab = [x[0] for x in m['n']]
                     if lab == ['Continue']: fun['rounds'].append(rnds); rnds = 0; key('Enter'); continue
@@ -76,7 +78,7 @@ with sync_playwright() as p:
             if s['turn'] != last:
                 if last and acts == 0: quiet += 1
                 rows.append(dict(turn=s['turn'], own=s['own'], res=s['res'], inc=s['inc'], acts=acts)); last = s['turn']; acts = 0
-                if s['turn'] in (10, 20, 35, 45): pg.screenshot(path=f'{out}/g{g}_t{s["turn"]}.png')
+                if s['turn'] in ((2, 5, 8) if quick else (10, 20, 35, 45)): pg.screenshot(path=f'{out}/g{g}_t{s["turn"]}.png')
             if s['turn'] > 130: end = s; break
             if tr and s['turn'] - truce_turn > 7 and s['res'][0] > 40:
                 truce_turn = s['turn']; key('Escape'); key('ArrowDown', 3); key('Enter'); q = S()['modal']
@@ -95,7 +97,7 @@ with sync_playwright() as p:
                 if choose('Build') and choose(pl['w']): key('Escape')
             else:
                 if choose('Recruit'):
-                    if not S()['modal']: choose(['Scrapper', 'Enforcer', 'Rig'][pl['u']]); key('Escape', 2)
+                    if not S()['modal']: choose(['Winger', 'Enforcer', 'Rig'][pl['u']]); key('Escape', 2)
             if pl['k'] in ('build', 'recruit') and json.dumps([S()['res'], S()['own']]) == before: issues['order did nothing: ' + pl['k']] += 1
         e = end or S(); w = e.get('over')
         print(f"\nGAME {g+1}: {['Lacombe','Grande Prairie','Medicine Hat','Banff','Cold Lake'][st]}, {['Easy','Normal','Hard'][diff]}, {style} battles -> {'WON' if w and w['win'] else 'LOST: '+w['why'] if w else 'UNFINISHED'} on turn {e['turn']}")
