@@ -166,7 +166,7 @@ function simpleItems(i) {
 }
 function simpleTargets(i) {
   var a = E.striker(S, i), list = Z.nb[i].filter(function (j) { return S.t[j].o !== 0; }).sort(function (x, y) { return E.odds(S, i, y, [9, 0, 0]) - E.odds(S, i, x, [9, 0, 0]); });
-  setPanel({ card: '<div class="town" style="border-color:' + COL[0] + '"><h2>From ' + names[i] + '</h2><div class="own">Strength ' + E.power(a) + ' ready to go</div></div>', max: 5, onBack: function () { townMenu(i); }, items: list.map(function (j) {
+  setPanel({ card: '<div class="town" style="border-color:' + COL[0] + '"><h2>From ' + names[i] + '</h2><div class="own">Strength ' + E.power(a) + ' ready to go</div></div>', max: 5, onBack: function () { if (TOUCH) mapView(); else townMenu(i); }, items: list.map(function (j) {
     var why = E.canAttack(S, 0, j);
     return { l: 'Attack ' + names[j], d: why || E.fname(S, S.t[j].o) + ', strength ' + E.power(S.t[j].a) + '. ' + chance(E.odds(S, i, j, a)) + '.', dis: !!why, town: j, focus: function () { P.arrow = [i, j]; P.sel = j; }, go: function () { sendMenu(i, j, function () { simpleTargets(i); }); } };
   }) });
@@ -181,8 +181,8 @@ function sendMenu(from, to, back) { // all of them or half of them. That is the 
 }
 function reinforceMenu(i, idx) {
   var p = Math.floor(S.f[0].pts), best = ['Best at Flank', 'Best at Hold, and can drop the gloves', 'Best at Rush, and last to fall'];
-  if (!p) return townMenu(i);
-  setPanel({ card: simpleTown(i), idx: idx, onBack: function () { townMenu(i); }, items: E.SQUADS.map(function (q, k) {
+  if (!p) return mapView();
+  setPanel({ card: simpleTown(i), idx: idx, onBack: mapView, items: E.SQUADS.map(function (q, k) {
     return { l: q.l, v: 'Uses ' + q.cost, d: 'Strength +' + E.UNITS[q.u].pow * q.n + '. ' + best[k] + '.', dis: p < q.cost, go: function () { E.reinforce(S, 0, i, k); did('r'); save(); reinforceMenu(i, Math.floor(S.f[0].pts) < q.cost ? 0 : P.idx); } };
   }) });
 }
