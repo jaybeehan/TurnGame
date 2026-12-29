@@ -26,7 +26,7 @@ function play(start, diff, seed) {
     let p = decide(S, true), n = 0;
     while (!p.end && !S.over && n++ < 400) {
       if (p.a === 'attack') fight(S, E.startBattle(S, p.i, p.j, p.army));
-      else if (p.a === 'reinforce') { if (!E.reinforce(S, 0, p.i, p.k)) throw new Error('bad reinforcement'); }
+      else if (p.a === 'reinforce') { if (!E.reinforce(S, 0, p.i, p.n)) throw new Error('bad reinforcement'); }
       else if (p.a === 'march') E.move(S, p.i, p.j, E.ready(S, p.i));
       else if (!(p.a === 'build' ? E.build(S, 0, p.i, p.w) : p.a === 'trade' ? E.trade(S, p.k) : E.recruit(S, 0, p.i, p.u))) throw new Error('planner made an illegal move ' + p.say);
       let o; while ((o = E.makeOffer(S))) E.takePerk(S, o[0]);

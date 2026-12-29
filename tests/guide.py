@@ -49,13 +49,13 @@ with sync_playwright() as p:
             if t and (not said or said[-1] != t): said.append(t)
             if 'full turn' in t: key('Escape'); key('Enter'); continue
             if s['map']: key('Enter'); continue
-            want = next((w for w in ('Attack', 'Reinforce') if f'Choose {w}.' in t or f'Tap {w}.' in t), None)
+            want = next((w for w in ('Attack', 'Add fighters') if f'Choose {w}.' in t or f'Tap {w}.' in t), None)
             if want:
                 j = next((i for i, x in enumerate(s['items']) if x == want), None)
                 if j is None: bad.append(f'simple {seed}: told {want}, menu has {s["items"]}'); break
                 for _ in range((j - s['idx']) % len(s['items'])): key('ArrowDown')
                 key('Enter'); continue
-            if re.search('Easiest first|sends everyone|no wrong pick', t): key('Enter'); continue
+            if re.search('Easiest first|Send everyone|Good spots', t): key('Enter'); continue
             key('Escape')
         else: bad.append(f'simple {seed}: never finished turn 1, said {said[-4:]}')
         if seed < 2: print('\n'.join('   ' + x for x in said))

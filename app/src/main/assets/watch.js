@@ -11,12 +11,12 @@ function say(t) { if (t !== note) { note = t; bar(); } }
 function decideSimple(S) {
   var c = E.chances(S), j, best = -1, mine = E.owned(S, 0);
   for (j in c) { var o = S.t[j].o, v = Math.min(c[j].q, 2.5) + (E.slots(+j) > 2 ? 0.6 : 0) + (o > 0 ? 0.8 : 0) + (o > 0 && S.f[o].home === +j ? 1 : 0); c[j].v = v; if (!tried[c[j].from + '>' + j] && (best < 0 || v > c[best].v)) best = +j; }
-  if (best >= 0) return { i: c[best].from, j: best, a: 'attack', army: E.striker(S, c[best].from), key: c[best].from + '>' + best, say: 'Attacking ' + nm(best) + ' from ' + nm(c[best].from), go: ['Attack', 'Attack ' + nm(best), 'Attack'] };
+  if (best >= 0) return { i: c[best].from, j: best, a: 'attack', army: E.striker(S, c[best].from), key: c[best].from + '>' + best, say: 'Attacking ' + nm(best) + ' from ' + nm(c[best].from), go: ['Attack', 'Attack ' + nm(best), 'Send ' + E.count(E.striker(S, c[best].from))] };
   if (S.f[0].pts >= 1) {
     var d = E.dangers(S), at = -1, need = -1e9;
     mine.forEach(function (i) { if (!E.frontier(S, 0, i)) return; var n = d[i] ? 100 + d[i].p - E.power(S.t[i].a) + (S.f[0].home === i ? 5 : 0) : E.power(S.t[i].a) * 0.5; if (n > need) { need = n; at = i; } });
-    if (at < 0) at = mine[0]; var k = S.f[0].pts >= 2 && S.turn % 2 ? 2 : S.t[at].a[1] < 2 ? 1 : 0;
-    return { i: at, a: 'reinforce', k: k, say: (d[at] ? nm(at) + ' is in danger. Sending help' : 'Building up in ' + nm(at)), go: ['Reinforce', E.SQUADS[k].l].concat(k < 2 && S.f[0].pts >= 2 ? [E.SQUADS[k].l] : []) };
+    if (at < 0) at = mine[0]; var p = Math.floor(S.f[0].pts), n = d[at] ? Math.min(p, E.need(S, at, d[at])) : p;
+    return { i: at, a: 'reinforce', n: n, say: (d[at] ? nm(at) + ' is in danger. Sending help' : 'Building up in ' + nm(at)), go: ['Add fighters', n === p && p > 1 ? 'Put all ' + n + ' here' : 'Put ' + n + ' here'] };
   }
   return { end: true, say: 'All done. Ending the turn' };
 }

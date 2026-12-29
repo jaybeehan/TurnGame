@@ -20,7 +20,7 @@ function lit(L, k) { return TOUCH && !pad ? L.items.length === 1 || !!L.items[k]
 var mem = {};
 function put(k, v) { mem[k] = v; try { if (window.Native) window.Native.save(k, v); else localStorage.setItem('deadice.' + k, v); } catch (e) { } }
 function get(k) { try { var v = window.Native ? window.Native.load(k) : localStorage.getItem('deadice.' + k); return v || mem[k] || ''; } catch (e) { return mem[k] || ''; } }
-function readSlot(n) { try { var s = JSON.parse(get('slot' + n)); return s && s.v === 1 ? s : null; } catch (e) { return null; } }
+function readSlot(n) { try { var s = JSON.parse(get('slot' + n)); return s && s.v === 1 ? E.modern(s) : null; } catch (e) { return null; } }
 function save() { if (S && !S.practice && !window._noSave) { put('slot' + slot, JSON.stringify(S)); put('last', String(slot)); console.log('DEADICE saved turn ' + S.turn); } }
 var opt = { sound: 1, fast: 0, size: 100 };
 try { var o0 = JSON.parse(get('opt') || '{}'); for (var ok in o0) opt[ok] = o0[ok]; } catch (e) { }
@@ -134,73 +134,74 @@ function pl(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
 function simpleTop() { // the whole turn as two numbers: attacks left, reinforcements to place
   var n = E.owned(S, 0).length, h = E.hitsLeft(S, 0), p = Math.floor(S.f[0].pts), cold = E.season(S).name === 'Winter', last = S.quick && S.turn >= E.QUICK.turns;
   return '<div class="season"><span>' + E.season(S).name + '</span><small>Turn ' + S.turn + (S.quick ? ' of ' + E.QUICK.turns : '') + '</small></div>' +
-    '<div class="sd">' + (E.rally(S) ? '<b class="up">Backs to the wall: 2 extra reinforcements, +25% defence.</b>' : cold ? '<b>Ice roads: one extra attack every turn.</b>' : S.quick ? 'Winter comes on turn 5, with an extra attack.' : 'Winter brings an extra attack every turn.') + '</div>' +
+    '<div class="sd">' + (E.rally(S) ? '<b class="up">Backs to the wall: 6 extra fighters a turn, +25% defence.</b>' : p ? '<b>' + pl(p, 'new fighter') + ' arrived.</b> Put ' + (p === 1 ? 'it' : 'them') + ' in any town.' : cold ? '<b>Ice roads: one extra attack every turn.</b>' : S.quick ? 'Winter comes on turn 5, with an extra attack.' : 'Winter brings an extra attack every turn.') + '</div>' +
     '<div>You hold <b>' + n + '</b>' + (S.endless ? ' towns' : ' of ' + E.goal(S) + (last ? ' towns. <b>Last turn: most towns wins.</b>' : ' towns to win')) + '</div><div class="prog"><i style="width:' + Math.min(100, n / E.goal(S) * 100) + '%"></i></div>' +
-    '<div class="todo"><div class="' + (h ? '' : 'done') + '"><span>' + (h || TICK) + '</span>' + (h ? (h === 1 ? 'attack' : 'attacks') + ' left' : 'attacks done') + '</div><div class="' + (p ? '' : 'done') + '"><span>' + (p || TICK) + '</span>' + (p ? (p === 1 ? 'reinforcement' : 'reinforcements') + ' to place' : 'all placed, ' + E.gain(S, 0) + ' more next turn') + '</div></div>';
+    '<div class="todo"><div class="' + (h ? '' : 'done') + '"><span>' + (h || TICK) + '</span>' + (h ? (h === 1 ? 'attack' : 'attacks') + ' left' : 'attacks done') + '</div><div class="' + (p ? '' : 'done') + '"><span>' + (p || TICK) + '</span>' + (p ? 'new ' + (p === 1 ? 'fighter' : 'fighters') + ' to place' : 'all placed, ' + E.gain(S, 0) + ' more next turn') + '</div></div>';
 }
 function simpleTown(i) {
   var t = S.t[i], T = E.TOWNS[i], f = t.o, def = Math.round(E.defBonus(S, i, f === 0 ? -1 : 0) * 100), x = '', d, c;
   if (f === 0) {
     d = E.dangers(S)[i];
-    x = d ? '<b class="dn">In danger.</b> The ' + S.f[S.t[d.from].o].name + ' in ' + names[d.from] + ' have strength ' + d.p + '. Reinforce it, or hit them first.' : E.frontier(S, 0, i) ? 'Safe for now. Nobody next door is strong enough to take it.' : 'Safe behind your lines. These troops head to the front when you end your turn.';
+    x = d ? '<b class="dn">In danger.</b> The ' + S.f[S.t[d.from].o].name + ' in ' + names[d.from] + ' have ' + pl(d.p, 'fighter') + '. Add ' + E.need(S, i, d) + ' here to make it safe, or hit them first.' : E.frontier(S, 0, i) ? 'Safe for now. Nobody next door is strong enough to take it.' : 'Safe behind your lines. These fighters head to the front when you end your turn.';
   } else {
     c = E.chances(S)[i]; var near = Z.nb[i].some(function (j) { return S.t[j].o === 0; });
     x = c ? '<b class="up">You can take this</b> from ' + names[c.from] + '. ' + chance(c.q) + '.' : E.truce(S, 0, f) ? 'You have a truce with them.' : !near ? 'Too far away. You need a town next door.' : !E.hitsLeft(S, 0) ? 'You have no attacks left this turn.' : 'Too strong for you right now. Build up next door first.';
-    if (f > 0 && S.f[f].home === i) x += ' Their home base: worth 2 extra reinforcements.';
+    if (f > 0 && S.f[f].home === i) x += ' Their home base: taking it brings you 6 extra fighters.';
   }
-  return '<div class="town" style="border-color:' + (f < 0 ? LAND : COL[f]) + '"><h2>' + T[0] + '</h2><div class="own">' + (f === 0 ? 'Yours' : E.fname(S, f)) + ', strength ' + E.power(t.a) + (def ? ', +' + def + '% defence' : '') + '</div>' + armyHtml(t.a) + '<p>' + x + '</p></div>';
+  return '<div class="town" style="border-color:' + (f < 0 ? LAND : COL[f]) + '"><h2>' + T[0] + '</h2><div class="own">' + (f === 0 ? 'Yours' : E.fname(S, f)) + (def ? ', +' + def + '% defence' : '') + '</div><div class="army">' + UI[0] + '<span>' + pl(t.a[0], 'fighter') + '</span></div><p>' + x + '</p></div>';
 }
 function simpleItems(i) {
   if (S.t[i].o === 0) {
     var a = E.count(E.striker(S, i)), foes = Z.nb[i].filter(function (j) { return S.t[j].o !== 0; }), p = Math.floor(S.f[0].pts), h = E.hitsLeft(S, 0);
     var no = !foes.length ? 'No enemies next door' : !h ? 'No attacks left this turn' : !a ? 'Nobody is ready to go. Try next turn.' : '';
     return [{ l: 'Attack', d: no || pl(foes.length, 'town') + ' in reach', dis: !!no, go: function () { simpleTargets(i); } },
-      { l: 'Reinforce', d: p ? p + ' to place' : 'None left this turn', dis: !p, go: function () { reinforceMenu(i, 0); } }];
+      { l: 'Add fighters', d: p ? p + ' new, waiting to be placed' : 'All placed. ' + E.gain(S, 0) + ' more next turn.', dis: !p, go: function () { reinforceMenu(i, 0); } }];
   }
   var from = Z.nb[i].filter(function (j) { return S.t[j].o === 0; }), why = E.canAttack(S, 0, i);
   if (!from.length) return [{ l: 'Out of reach', d: 'You need a town next door to attack from', dis: true }];
   return from.map(function (j) {
     var a = E.striker(S, j), n = E.count(a);
-    return { l: 'Attack from ' + names[j], d: why || (n ? 'Strength ' + E.power(a) + '. ' + chance(E.odds(S, j, i, a)) + '.' : 'Nobody ready there this turn'), dis: !!why || !n, focus: function () { P.arrow = [j, i]; }, go: function () { sendMenu(j, i, function () { townMenu(i); }); } };
+    return { l: 'Attack from ' + names[j], d: why || (n ? pl(n, 'fighter') + ' can go. ' + chance(E.odds(S, j, i, a)) + '.' : 'Nobody ready there this turn'), dis: !!why || !n, focus: function () { P.arrow = [j, i]; }, go: function () { sendMenu(j, i, function () { townMenu(i); }); } };
   });
 }
 function simpleTargets(i) {
   var a = E.striker(S, i), list = Z.nb[i].filter(function (j) { return S.t[j].o !== 0; }).sort(function (x, y) { return E.odds(S, i, y, [9, 0, 0]) - E.odds(S, i, x, [9, 0, 0]); });
-  setPanel({ card: '<div class="town" style="border-color:' + COL[0] + '"><h2>From ' + names[i] + '</h2><div class="own">Strength ' + E.power(a) + ' ready to go</div></div>', max: 5, onBack: function () { if (TOUCH) mapView(); else townMenu(i); }, items: list.map(function (j) {
+  setPanel({ card: '<div class="town" style="border-color:' + COL[0] + '"><h2>From ' + names[i] + '</h2><div class="own">' + pl(E.count(a), 'fighter') + ' can go. One always stays home.</div></div>', max: 5, onBack: function () { if (TOUCH) mapView(); else townMenu(i); }, items: list.map(function (j) {
     var why = E.canAttack(S, 0, j);
-    return { l: 'Attack ' + names[j], d: why || E.fname(S, S.t[j].o) + ', strength ' + E.power(S.t[j].a) + '. ' + chance(E.odds(S, i, j, a)) + '.', dis: !!why, town: j, focus: function () { P.arrow = [i, j]; P.sel = j; }, go: function () { sendMenu(i, j, function () { simpleTargets(i); }); } };
+    return { l: 'Attack ' + names[j], d: why || E.fname(S, S.t[j].o) + ', ' + pl(E.count(S.t[j].a), 'fighter') + '. ' + chance(E.odds(S, i, j, a)) + '.', dis: !!why, town: j, focus: function () { P.arrow = [i, j]; P.sel = j; }, go: function () { sendMenu(i, j, function () { simpleTargets(i); }); } };
   }) });
 }
 function exposed(i, but, left) { return Z.nb[i].some(function (j) { var o = S.t[j].o; return j !== but && o > 0 && !E.truce(S, 0, o) && E.power(S.t[j].a) >= 3 && E.power(S.t[j].a) >= 1.1 * left * (1 + E.defBonus(S, i, o)); }); }
 function sendMenu(from, to, back) { // all of them or half of them. That is the only question.
   var all = E.striker(S, from), half = all.map(function (n) { return Math.ceil(n / 2); }), items = [all].concat(E.count(all) > 2 && E.count(half) < E.count(all) ? [half] : []).map(function (a, k) {
     var left = E.power(S.t[from].a) - E.power(a);
-    return { l: k ? 'Send half' : 'Attack', main: !k, v: 'Strength ' + E.power(a), d: chance(E.odds(S, from, to, a)) + '. ' + (left ? names[from] + ' keeps ' + left : names[from] + ' is left empty') + (exposed(from, to, left) ? ' and <b>could be attacked</b>.' : '.'), go: function () { attack(from, to, a.slice()); } };
+    return { l: 'Send ' + E.count(a), main: !k, d: '<b>' + chance(E.odds(S, from, to, a)) + '.</b> ' + left + (left === 1 ? ' stays' : ' stay') + ' in ' + names[from] + (exposed(from, to, left) ? ' and <b>could be attacked</b>.' : '.'), go: function () { attack(from, to, a.slice()); } };
   });
-  setPanel({ card: simpleTown(to).replace(/<p>.*<\/p>/, ''), items: items, onBack: back, arrow: [from, to], sel: to, army: true });
+  setPanel({ card: simpleTown(to).replace(/<p>.*<\/p>/, '<p>If you win, everyone still standing moves in.</p>'), items: items, onBack: back, arrow: [from, to], sel: to, army: true });
 }
 function reinforceMenu(i, idx) {
-  var p = Math.floor(S.f[0].pts), best = ['Best at Flank', 'Best at Hold, and can drop the gloves', 'Best at Rush, and last to fall'];
+  var p = Math.floor(S.f[0].pts), have = S.t[i].a[0], d = E.dangers(S)[i], safe = d ? E.need(S, i, d) : 0, opts = [p];
   if (!p) return mapView();
-  setPanel({ card: simpleTown(i), idx: idx, onBack: mapView, items: E.SQUADS.map(function (q, k) {
-    return { l: q.l, v: 'Uses ' + q.cost, d: 'Strength +' + E.UNITS[q.u].pow * q.n + '. ' + best[k] + '.', dis: p < q.cost, go: function () { E.reinforce(S, 0, i, k); did('r'); save(); reinforceMenu(i, Math.floor(S.f[0].pts) < q.cost ? 0 : P.idx); } };
+  if (safe && safe < p) opts.push(safe); if (p > 3 && safe !== 3) opts.push(3);
+  setPanel({ card: simpleTown(i), idx: idx, onBack: mapView, items: opts.map(function (n, k) {
+    return { l: k || p === 1 ? 'Put ' + n + ' here' : 'Put all ' + n + ' here', main: !k, d: names[i] + ' goes from ' + have + ' to ' + (have + n) + (safe ? n >= safe ? '. Safe.' : '. Still in danger.' : '.'), go: function () { E.reinforce(S, 0, i, n); did('r'); save(); reinforceMenu(i, 0); } };
   }) });
 }
 function simpleCoach() {
   var c = S.coach, h = S.f[0].home, H = names[h], ok = TOUCH ? 'Tap' : 'Choose', bk = TOUCH ? 'Tap <b>Back</b>' : 'Press <b>Back</b>', p = S.f[0].pts >= 1;
   if (S.turn > 2) return '';
-  if (S.turn === 2) return P.map ? 'Same again: attack, then reinforce. <b class="up">Green rings</b> are towns you can take. <b class="dn">Red rings</b> are your towns in danger.' : '';
+  if (S.turn === 2) return P.map ? 'Same again: attack, then add your new fighters. <b class="up">Green rings</b> are towns you can take. <b class="dn">Red rings</b> are your towns in danger.' : '';
   var step = !c.a && E.hitsLeft(S, 0) ? 'a' : p ? 'r' : 'e';
-  if (P.army) return c.a ? '' : '<b>Attack</b> sends everyone but one. ' + ok + ' it.';
+  if (P.army) return c.a ? '' : 'Send everyone, or keep more at home. ' + ok + ' <b>' + P.items[0].l + '</b>.';
   if (P.map) {
     if (step === 'e') return '<b>That is a full turn.</b> ' + (TOUCH ? 'Tap <b>End turn</b>.' : 'Press <b>Back</b>, then choose <b>End turn</b>.');
-    if (step === 'a') return cur === h ? '<b>' + H + ' is yours.</b> Numbers show how strong each army is, and green rings are towns you can take. ' + (TOUCH ? 'Tap <b>Attack</b>.' : 'Press <b>OK</b>.') : 'Go to <b>' + H + '</b>, the town with the star.';
-    return S.t[cur].o === 0 ? (E.hitsLeft(S, 0) && Object.keys(E.chances(S)).length ? 'You can attack again, or place your new troops here with <b>Reinforce</b>.' : 'Now place your new troops. ' + (TOUCH ? 'Tap <b>Reinforce</b>.' : 'Press <b>OK</b>, then <b>Reinforce</b>.')) : 'Go to one of your own towns to place new troops.';
+    if (step === 'a') return cur === h ? '<b>' + H + ' is yours.</b> The number is how many fighters are there. Green rings are towns you can take. ' + (TOUCH ? 'Tap <b>Attack</b>.' : 'Press <b>OK</b>.') : 'Go to <b>' + H + '</b>, the town with the star.';
+    return S.t[cur].o === 0 ? (E.hitsLeft(S, 0) && Object.keys(E.chances(S)).length ? 'You can attack again, or put new fighters here with <b>Add fighters</b>.' : 'Now your new fighters. They join any town you pick. ' + (TOUCH ? 'Tap <b>Add fighters</b>.' : 'Press <b>OK</b>, then <b>Add fighters</b>.')) : 'Go to one of your own towns to add new fighters.';
   }
   var f = P.items[0] ? P.items[0].l : '';
-  if (f === 'Attack') return step === 'a' ? ok + ' <b>Attack</b>.' : step === 'r' ? ok + ' <b>Reinforce</b>.' : bk + '.';
+  if (f === 'Attack') return step === 'a' ? ok + ' <b>Attack</b>.' : step === 'r' ? ok + ' <b>Add fighters</b>.' : bk + '.';
   if (/^Attack ./.test(f)) return c.a ? '' : 'Easiest first. ' + ok + ' <b>' + f.replace(/^Attack (from )?/, '') + '</b>.';
-  if (/Wingers$/.test(f)) return 'All three are worth the same for what they use, so there is no wrong pick.';
+  if (/^Put /.test(f)) return 'Good spots: a town with a red ring, or the one you will attack from next. ' + ok + ' <b>' + f + '</b>.';
   return '';
 }
 function topHtml() {
@@ -478,7 +479,7 @@ function touchCoach(c, h, H, f) {
 function did(k) { if (S.coach) S.coach[k] = 1; }
 
 /* ---------- battles ---------- */
-function losses(l) { var r = []; l.forEach(function (n, k) { if (n) r.push(n + ' ' + (n > 1 ? E.UNITS[k].plural : E.UNITS[k].name)); }); return r.length ? r.join(', ') : 'nobody'; }
+function losses(l) { if (S.simple) return l[0] ? pl(l[0], 'fighter') : 'nobody'; var r = []; l.forEach(function (n, k) { if (n) r.push(n + ' ' + (n > 1 ? E.UNITS[k].plural : E.UNITS[k].name)); }); return r.length ? r.join(', ') : 'nobody'; }
 var LINES = { // yours, theirs
   '02': 'You hit them before they get around you.', '10': 'They charge straight into your line.', '21': 'You go around while they dig in.',
   '01': 'You charge into a wall of pads.', '12': 'They slip around your line.', '20': 'They catch you in the open.',
@@ -491,7 +492,7 @@ function battle(B) { // resolves when the fight is over
       var f = s ? B.def : B.att, a = B.a[s], p = E.power(a);
       return '<div class="side ' + cls + '" style="background:' + (f < 0 ? '#93a79f' : COL[f]) + '"><h2>' + (s === me ? 'You' : E.fname(S, f)) + '</h2><h3>' + (B.rattled[s] ? 'Rattled, 25% weaker' : s === 1 && B.bonus ? '+' + Math.round(B.bonus * 100) + '% defence' : '') + '</h3>' +
         '<div class="bar"><i style="width:' + Math.min(100, p / (B.start[s] || 1) * 100) + '%"></i></div>' +
-        [0, 1, 2].map(function (k) { return B.orig[s][k] ? '<div class="u' + (a[k] ? '' : ' gone') + '">' + UI[k] + a[k] + '<small>' + (a[k] === 1 ? E.UNITS[k].name : E.UNITS[k].plural) + '</small></div>' : ''; }).join('') + field(s, cls) + '</div>';
+        [0, 1, 2].map(function (k) { return B.orig[s][k] ? '<div class="u' + (a[k] ? '' : ' gone') + '">' + UI[k] + a[k] + '<small>' + (S.simple ? (a[k] === 1 ? 'Fighter' : 'Fighters') : a[k] === 1 ? E.UNITS[k].name : E.UNITS[k].plural) + '</small></div>' : ''; }).join('') + field(s, cls) + '</div>';
     }
     var per = Math.max(1, Math.ceil(Math.max(E.count(B.orig[0]), E.count(B.orig[1])) / 21)); // figures per icon in big battles
     function field(s, cls) { // the army as a crowd. The animation is all in the CSS, so any key press simply skips it.
@@ -510,16 +511,16 @@ function battle(B) { // resolves when the fight is over
       var a = B.a[me], p = E.power(a) || 1;
       m.items = E.TACTICS.map(function (t, k) {
         var u = [2, 1, 0][k], plus = Math.round(30 * a[u] * E.UNITS[u].pow / p), again = B.last[me] === k && !(S.perks.indexOf('lines') >= 0);
-        return { l: t.name, d: 'Beats ' + E.TACTICS[t.beats].name + '. Loses to ' + E.TACTICS.filter(function (x) { return x.beats === k; })[0].name + '.' + (plus ? '<br><b>+' + plus + '%</b> from your ' + E.UNITS[u].plural : '') + (again ? '<br><b>−20%</b> used last round' : ''), go: function () { go(k); } };
+        return { l: t.name, d: 'Beats ' + E.TACTICS[t.beats].name + '. Loses to ' + E.TACTICS.filter(function (x) { return x.beats === k; })[0].name + '.' + (plus && !S.simple ? '<br><b>+' + plus + '%</b> from your ' + E.UNITS[u].plural : '') + (again ? '<br><b>−20%</b> used last round' : ''), go: function () { go(k); } };
       });
-      var can = a[1] > 0 && !B.duel;
-      m.items.push({ l: 'Drop the gloves', dis: !can, d: B.duel ? 'Done already this battle' : !a[1] ? 'You need an Enforcer here' : 'One on one. Loser is rattled, 25% weaker.<br><b>' + Math.round(E.duelOdds(B, me) * 100) + '%</b> to win. Free action.', go: scrap });
+      var can = (a[1] > 0 || S.simple) && !B.duel;
+      m.items.push({ l: 'Drop the gloves', dis: !can, d: B.duel ? 'Done already this battle' : !can ? 'You need an Enforcer here' : 'One on one. Loser is rattled, 25% weaker.<br><b>' + Math.round(E.duelOdds(B, me) * 100) + '%</b> to win. Free action.', go: scrap });
       m.items.push(me === 0 ? { l: 'Fall back', d: 'Give up the attack and bring most of them home', go: function () { E.retreat(S, B); after('You fall back', 'The attack is called off.'); } } : { l: 'Let them fight', d: 'Your captains finish it without you', go: function () { E.auto(S, B); after(null, 'Your captains made the calls.'); } });
     }
     function after(b, t) {
       if (B.done) {
         var won = (B.done === 'att' ? 0 : 1) === me; big = B.fled ? b : (won ? (me === 0 ? names[B.to] + ' is yours' : names[B.to] + ' holds') : me === 0 ? 'Attack failed' : names[B.to] + ' is lost');
-        txt = (b && !B.fled ? '<b>' + b + '.</b> ' : '') + t + (B.wrecked ? '<br>' + B.wrecked + ' was destroyed in the fighting.' : '') + (B.loot && won ? '<br>You found their stores: ' + (price(B.loot) || 'empty shelves') + '.' : '') + (B.boost && won && me === 0 ? '<br><b>That was their home base: 2 extra reinforcements.</b>' : '') + (B.killed > 0 ? '<br><b>' + E.fname(S, B.killed) + ' are finished.</b>' : '') + (won && S.perks.indexOf('loot') >= 0 ? '<br>Pickers bring in 8 scrap.' : '');
+        txt = (b && !B.fled ? '<b>' + b + '.</b> ' : '') + t + (B.wrecked ? '<br>' + B.wrecked + ' was destroyed in the fighting.' : '') + (B.loot && won ? '<br>You found their stores: ' + (price(B.loot) || 'empty shelves') + '.' : '') + (B.boost && won && me === 0 ? '<br><b>That was their home base: 6 extra fighters.</b>' : '') + (B.killed > 0 ? '<br><b>' + E.fname(S, B.killed) + ' are finished.</b>' : '') + (won && S.perks.indexOf('loot') >= 0 ? '<br>Pickers bring in 8 scrap.' : '');
         var riv = me === 0 ? B.def : B.att;
         if (riv > 0) txt += quote(riv, B.killed === riv ? 'fall' : me === 0 ? (won ? 'lost' : 'stood') : won ? 'held' : 'took', B.to);
         setTimeout(won ? snd.win : snd.lose, 450);
@@ -592,7 +593,7 @@ async function endTurn() {
       hot = { i: st.i, c: '#fff' }; banner(S.f[st.f].name + ' take ' + names[st.i] + (st.from === 0 ? ' from you' : ''), COL[st.f]); draw(); if (!skip || st.from === 0) { skip = false; await wait(260 * slow); } hot = null; draw(); if (!skip) await wait(620 * slow);
     } else if (st.type === 'battle') {
       var B = st.B; skip = false; banner(''); cur = B.to; draw(); snd.horn();
-      var k = await ask(names[B.to] + ' is under attack', '<p>' + E.fname(S, B.att) + ' are coming from ' + names[B.from] + '.</p><p>Their strength: <b>' + E.power(B.a[0]) + '</b>. Yours: <b>' + E.power(B.a[1]) + '</b>' + (B.bonus ? ', plus ' + Math.round(B.bonus * 100) + '% for defending' : '') + '.</p>' + quote(B.att, 'attack', B.to), [{ l: 'Lead the defence' }, { l: 'Let your captains handle it' }]);
+      var k = await ask(names[B.to] + ' is under attack', '<p>' + E.fname(S, B.att) + ' are coming from ' + names[B.from] + '.</p><p>' + (S.simple ? 'Their fighters' : 'Their strength') + ': <b>' + E.power(B.a[0]) + '</b>. Yours: <b>' + E.power(B.a[1]) + '</b>' + (B.bonus ? ', plus ' + Math.round(B.bonus * 100) + '% for defending' : '') + '.</p>' + quote(B.att, 'attack', B.to), [{ l: 'Lead the defence' }, { l: 'Let your captains handle it' }]);
       if (k === 0) await battle(B); else { E.auto(S, B); var held = B.done === 'def'; (held ? snd.win : snd.lose)(); await tell(held ? names[B.to] + ' holds' : names[B.to] + ' is lost', held ? 'Your captains sent them home.' : 'Your captains did what they could.'); }
       draw();
     } else if (st.type === 'pact') { banner(''); await tell('The rivals make a deal', '<p>You hold ' + E.PACT + ' towns, and they have noticed. The other gangs have stopped fighting each other.</p><p><b>From now on, they are all coming for you.</b></p>' + quote(loud(), 'pact')); }
@@ -615,7 +616,7 @@ async function endTurn() {
     S.warned = S.warned || {}; S.warned[k] = 1; save(); snd.horn();
     await tell(S.f[k].name + ' are close to winning', '<p>They hold ' + E.owned(S, k).length + ' towns. At ' + E.goal(S) + ', ' + (S.quick ? 'they win' : 'the province is theirs and you lose') + '.</p><p>Go after them now, starting with their weakest border towns. Any truce with them is over.</p>' + quote(k, 'winning'));
   }
-  if (E.rally(S) && !S.rallied) { S.rallied = 1; save(); await tell('Backs to the wall', '<p>Word gets out that you are still standing. People start showing up with whatever they can carry.</p><p><b>While you are this far behind, you get ' + (S.simple ? '2 extra reinforcements' : '6 scrap, 4 food and 2 fuel extra') + ' every turn, and +25% defence.</b></p>'); }
+  if (E.rally(S) && !S.rallied) { S.rallied = 1; save(); await tell('Backs to the wall', '<p>Word gets out that you are still standing. People start showing up with whatever they can carry.</p><p><b>While you are this far behind, you get ' + (S.simple ? '6 extra fighters' : '6 scrap, 4 food and 2 fuel extra') + ' every turn, and +25% defence.</b></p>'); }
   await between(); if (S && S.event !== null) await event();
 }
 async function event() {
@@ -628,8 +629,8 @@ function idleBorder() { if (S.simple) return (E.hitsLeft(S, 0) && Object.keys(E.
 async function simpleCommand() {
   mapView();
   var p = Math.floor(S.f[0].pts), h = E.hitsLeft(S, 0), n = Object.keys(E.chances(S)).length, say = [];
-  if (h && n) say.push('You have ' + pl(h, 'attack') + ' left and could take ' + pl(n, 'town') + '.'); if (p) say.push('You have ' + pl(p, 'reinforcement') + ' to place.');
-  var it = [{ l: 'End turn', main: true, d: p ? 'Unplaced reinforcements are kept' : '', go: endTurn }];
+  if (h && n) say.push('You have ' + pl(h, 'attack') + ' left and could take ' + pl(n, 'town') + '.'); if (p) say.push('You have ' + pl(p, 'new fighter') + ' to place.');
+  var it = [{ l: 'End turn', main: true, d: p ? 'New fighters you have not placed are kept' : '', go: endTurn }];
   if (p) it.push({ l: 'Place them for me', d: 'Towns in danger come first', go: function () { var r = E.placeAll(S), k = Object.keys(r); did('r'); if (k.length) cur = +k[0]; save(); mapView(); note(k.map(function (i) { return '+' + r[i] + ' ' + names[i]; }).join(', ')); } });
   it.push({ l: 'Rivals and truces', go: function () { rivals(0); } });
   if (!S.quick) it.push({ l: 'Your crew', d: S.renown + ' renown' + (S.tier < E.RENOWN.length ? ', next reward at ' + E.RENOWN[S.tier] : ''), go: crew });
@@ -653,7 +654,7 @@ async function trade(idx) {
 async function rivals(idx) {
   var who = E.RIVALS.map(function (r, n) { return n + 1; }).filter(function (f) { return S.f[f] && !S.f[f].absent && !(S.practice && f > 1); }), last = who.length, items = who.map(function (f) {
     var r = E.RIVALS[f - 1]; var w = E.truceBlock(S, f), T = E.truceTerms(S, f);
-    return { l: r.name, d: !S.f[f].alive ? 'Wiped out' : towns(E.owned(S, f).length) + ', strength ' + E.factionPower(S, f) + '. ' + r.d + (w ? '<br>' + w : ''), v: w ? '' : T.turns + ' turn truce<br>' + T.cost + (S.simple ? ' reinforcements' : ' scrap'), dis: !!w }; });
+    return { l: r.name, d: !S.f[f].alive ? 'Wiped out' : towns(E.owned(S, f).length) + (S.simple ? ', ' + pl(E.factionPower(S, f), 'fighter') : ', strength ' + E.factionPower(S, f)) + '. ' + r.d + (w ? '<br>' + w : ''), v: w ? '' : T.turns + ' turn truce<br>' + T.cost + (S.simple ? ' new fighters' : ' scrap'), dis: !!w }; });
   items.push({ l: 'Done' });
   var k = await ask('Rivals', 'You hold ' + towns(E.owned(S, 0).length) + ' with strength ' + E.factionPower(S, 0) + '. During a truce, neither side can attack the other.', items, { back: last, idx: last });
   if (k < last) { E.buyTruce(S, who[k]); save(); mapView(); snd.win(); await tell('Truce', quote(who[k], 'truce')); rivals(); }
@@ -692,7 +693,7 @@ function update() { // one window that follows the native updater from check to 
 }
 async function help(simple) {
   var G = E.GOAL;
-  if (simple) { await tell('How to play', '<p>Each turn has two parts. <b>Attack</b> a town next to yours, up to twice. Then <b>reinforce</b>: put your new troops wherever you want them. More towns bring more troops.</p><p><b class="up">Green rings</b> are towns you can take. <b class="dn">Red rings</b> are your towns in danger. Troops in quiet towns move to the front by themselves.</p><p>In battle, <b>Rush</b> beats Flank, <b>Flank</b> beats Hold and <b>Hold</b> beats Rush. The bars show what the enemy is leaning toward.</p>', 'Got it'); return; }
+  if (simple) { await tell('How to play', '<p>Each turn has two parts. <b>Attack</b> a town next to yours, up to twice. Then put your <b>new fighters</b> in any town you own. More towns bring more fighters.</p><p>The number on a town is how many fighters are there. When you attack, you send them all or half, and one always stays home. If you win, the survivors move in.</p><p><b class="up">Green rings</b> are towns you can take. <b class="dn">Red rings</b> are your towns in danger. Fighters in quiet towns move to the front by themselves.</p><p>In battle, <b>Rush</b> beats Flank, <b>Flank</b> beats Hold and <b>Hold</b> beats Rush. The bars show what the enemy is leaning toward.</p>', 'Got it'); return; }
   var pages = [
     ['The goal', '<p>Hold <b>' + G + ' of ' + E.TOWNS.length + ' towns</b>, or wipe out all four rivals. If a rival gets to ' + G + ' first, you lose.</p><p>The number on each town is the strength of the army there. At ' + E.PACT + ' towns the rivals team up against you. Stars mark home bases. Take one and you get half of what they had stored.</p>'],
     ['Your turn', TOUCH ? '<p>Tap a town, then choose to march, recruit or build. Each fighter moves once a turn, and new recruits wait until the next one.</p><p>When you are done, tap <b>End turn</b>.</p>' : '<p>Pick a town and press <b>OK</b> to march, recruit or build. Each fighter moves once a turn, and new recruits wait until the next one.</p><p>When you are done, press <b>Back</b> and choose <b>End turn</b>.</p>'],
@@ -703,13 +704,13 @@ async function help(simple) {
 
 /* ---------- title and new campaign ---------- */
 var LOGO = '<div class="logo">DEAD<br><i>ICE</i></div>';
-async function helpAsk() { var k = await ask('How to play', '', [{ l: 'Simple rules', d: 'Attack, reinforce, done' }, { l: 'Full rules', d: 'Supplies, buildings and trading too' }], { back: 2 }); if (k < 2) await help(k === 0); }
+async function helpAsk() { var k = await ask('How to play', '', [{ l: 'Simple rules', d: 'Attack, place your new fighters, done' }, { l: 'Full rules', d: 'Supplies, buildings and trading too' }], { back: 2 }); if (k < 2) await help(k === 0); }
 async function quick() {
   var old = readSlot(3), items = E.DIFF.map(function (d) { return { l: d.name, d: d.d }; }); if (old) items.unshift({ l: 'Pick up where you left off', d: describe(old), main: true });
-  var k = await ask('Quick game', '<p>Twelve towns, two rivals, six turns. Hold <b>' + E.SIMPLE.goal + ' towns</b> to win outright, or have the most when time runs out.</p><p>Each turn: attack twice, place your new troops, done.</p>', items, { idx: old ? 0 : 1, back: 9 });
+  var k = await ask('Quick game', '<p>Twelve towns, two rivals, six turns. Hold <b>' + E.SIMPLE.goal + ' towns</b> to win outright, or have the most when time runs out.</p><p>Each turn: attack twice, place your new fighters, done.</p>', items, { idx: old ? 0 : 1, back: 9 });
   if (k === 9) return; if (old && k === 0) return load(3); startQuick(k - (old ? 1 : 0));
 }
-function startQuick(d) { slot = 3; S = E.newQuick(d, (Date.now() ^ (Math.random() * 1e9)) | 0, true); if (!get('met')) { put('met', '1'); S.coach = {}; } cur = S.f[0].home; save(); snd.horn(); mapView(); }
+function startQuick(d) { slot = 3; S = E.newQuick(d, (Date.now() ^ (Math.random() * 1e9)) | 0, true); if (!get('met2')) { put('met2', '1'); S.coach = {}; } cur = S.f[0].home; save(); snd.horn(); mapView(); }
 function title() {
   M = []; busy = false; banner('');
   var last = +get('last') || 0; if (!readSlot(last)) last = [0, 1, 2, 3].filter(readSlot)[0] || 0;
@@ -722,7 +723,7 @@ function title() {
 }
 function towns(n) { return n + (n === 1 ? ' town' : ' towns'); }
 async function newCampaign() {
-  var k = await ask('Which rules?', '', [{ l: 'Simple', main: true, d: 'Attack, place your new troops, done' }, { l: 'Full', d: 'Also run supplies, buildings and trading' }, { l: 'Practice for the full rules', d: 'A small guided game, about five minutes' }], { back: 3 });
+  var k = await ask('Which rules?', '', [{ l: 'Simple', main: true, d: 'Attack, place your new fighters, done' }, { l: 'Full', d: 'Also run supplies, buildings and trading' }, { l: 'Practice for the full rules', d: 'A small guided game, about five minutes' }], { back: 3 });
   if (k === 2) practice(); else if (k < 2) pickStart(0, k === 0);
 }
 function describe(s) { return s.quick ? 'Quick game, turn ' + s.turn + ' of ' + E.QUICK.turns + ', ' + towns(E.owned(s, 0).length) + ', ' + E.DIFF[s.diff].name : names[E.STARTS[s.start].t] + ', turn ' + s.turn + ', ' + towns(E.owned(s, 0).length) + ', ' + E.DIFF[s.diff].name + (s.long ? ', long' : '') + (s.simple ? ', simple rules' : ''); }
@@ -742,7 +743,7 @@ async function pickDiff(st, simple) {
   var free = [0, 1, 2].findIndex(function (n) { return !readSlot(n); });
   if (free < 0) { free = await ask('All three slots are full', 'Starting here replaces the campaign you pick.', [0, 1, 2].map(function (n) { return { l: 'Replace slot ' + (n + 1), d: describe(readSlot(n)) }; }).concat([{ l: 'Cancel' }]), { back: 3, idx: 3 }); if (free > 2) return; }
   slot = free; S = E.newGame(st, k, (Date.now() ^ (Math.random() * 1e9)) | 0, len === 1, simple); cur = S.f[0].home; save(); snd.horn(); mapView();
-  if (simple) { if (!get('met')) { put('met', '1'); S.coach = {}; save(); mapView(); } return; }
+  if (simple) { if (!get('met2')) { put('met2', '1'); S.coach = {}; save(); mapView(); } return; }
   if (!get('taught')) {
     put('taught', '1');
     if (await ask('First time?', 'I can walk you through your first turn, right on the map. It takes about a minute.', [{ l: 'Show me around' }, { l: 'I will figure it out', d: 'There is also a practice game under New campaign' }], { back: 1 }) === 0) { S.coach = {}; save(); mapView(); }

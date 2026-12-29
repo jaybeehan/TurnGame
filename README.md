@@ -23,7 +23,7 @@ The same APK works. Open the download address in the phone's browser and install
 
 ## Two sets of rules
 
-**Simple** is what quick games use, and the first choice for a campaign. Attack up to twice (three times in winter), place your reinforcements, done. No supplies, buildings, trading or marching: troops in quiet towns head to the front by themselves. Green rings are towns you can take, red rings are your towns in danger.
+**Simple** is what quick games use, and the first choice for a campaign. Attack up to twice (three times in winter), place your new fighters, done. There is one kind of fighter, and the number on a town is how many are there. No supplies, buildings, trading or marching: troops in quiet towns head to the front by themselves. Green rings are towns you can take, red rings are your towns in danger.
 
 **Full** adds scrap, food, fuel, buildings, trading, marching and the long campaign. Pick it under New campaign. There is a short **practice game** for it in the same menu. It never touches your saves.
 

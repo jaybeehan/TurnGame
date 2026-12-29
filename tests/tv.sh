@@ -35,7 +35,7 @@ has 'end turn [2-9]' 60
 key $BACK; has 'watch stopped' 5; sleep 6; shot title_again                # the real campaign must still be there
 adb logcat -c; key $OK; has 'loaded turn 2'; key $BACK $UP $OK; sleep 2; shot title_quit
 key $DOWN $DOWN $OK $DOWN $DOWN $OK; sleep 1; shot practice_map; key $BACK $UP $OK; sleep 2; shot title_after_practice
-key $DOWN $OK; sleep 1; shot quick_menu; key $OK; sleep 1; shot quick_map; key $OK $DOWN $OK; shot quick_reinforce; key $OK; shot quick_placed; key $BACK $BACK; shot quick_turnmenu; key $UP $OK; sleep 2; shot title_quick
+key $DOWN $OK; sleep 1; shot quick_menu; key $OK; sleep 1; shot quick_map; key $OK $DOWN $OK; shot quick_reinforce; key $OK; shot quick_placed; key $BACK; shot quick_turnmenu; key $UP $OK; sleep 2; shot title_quick
 key $BACK; sleep 4; adb shell dumpsys activity activities | grep -E 'ResumedActivity' | grep -q $P && { echo "Back on the title should leave the app"; exit 1; }
 if log | grep -iE 'Uncaught|TypeError|SyntaxError|ReferenceError'; then exit 1; fi
 python3 tests/tvcheck.py tv-*.png

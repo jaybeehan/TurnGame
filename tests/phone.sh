@@ -21,6 +21,6 @@ turn() { adb shell settings put system accelerometer_rotation 0; adb shell setti
 turn 1; shot sideways; R=$(log | grep -c 'DEADICE ready'); [ "$R" = 1 ] || { echo "NOT KEPT: turning the phone restarted the game"; exit 1; }
 tap 'Menu'; shot sideways_menu; adb shell input keyevent KEYCODE_BACK; sleep 1; turn 0; shot upright_again
 adb shell am force-stop $P; adb logcat -c; adb shell am start -W -n $P/.MainActivity; has 'DEADICE ready'; sleep 4; tap 'Continue'; has 'loaded turn 2'; shot continued
-tap 'Menu'; tap 'Save and quit'; tap 'New campaign'; tap 'Practice for the full rules'; shot practice; tap 'Menu'; tap 'Leave practice'; tap 'Quick game'; tap 'Normal'; shot quick; tap 'Reinforce'; shot quick_reinforce; tap '1 Enforcer'; shot quick_placed; tap 'Back'; tap 'Menu'; tap 'Place them for me'; sleep 2; shot quick_done
+tap 'Menu'; tap 'Save and quit'; tap 'New campaign'; tap 'Practice for the full rules'; shot practice; tap 'Menu'; tap 'Leave practice'; tap 'Quick game'; tap 'Normal'; shot quick; tap 'Add fighters'; shot quick_reinforce; tap 'Put 3 here'; shot quick_placed; tap 'Back'; tap 'Menu'; tap 'Place them for me'; sleep 2; shot quick_done
 if log | grep -iE 'Uncaught|TypeError|SyntaxError|ReferenceError'; then exit 1; fi
 echo "PHONE test passed"
